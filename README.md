@@ -1,16 +1,56 @@
-# Agent Usage Monitor
+# <img src="docs/images/agent-usage-monitor.png" width="32" height="32" alt=""> Agent Usage Monitor
 
-A C++20 desktop monitor for cumulative AI agent usage saved on this device. It starts in the system tray or menu bar when an icon is available. Select the icon for a compact view, or use **Open window** for the full report. Use **Refresh** to read a new snapshot. The application never adds successive snapshots together.
+Check cumulative AI agent usage from your system tray or menu bar. This C++20 desktop app reads local counters for Codex, Claude Code and OpenCode. It keeps token categories separate and marks missing measurements as unavailable.
 
-[Using the app](docs/USAGE.md) · [Release builds](docs/RELEASES.md) · [Security review and test results](SECURITY.md) · [Source inventory](docs/source-files.txt)
+[Run the app](#run-the-app) · [Screenshots](#screenshots) · [Data sources](#what-the-numbers-mean) · [Build from source](#build-and-run) · [Security](SECURITY.md)
 
-The [GitHub Actions workflow](.github/workflows/release.yml) prepares Windows x64, Linux x64, macOS Apple silicon and macOS Intel archives. Only a matching stable version tag push can publish a GitHub Release after every target passes. See the [release gates and limitations](docs/RELEASES.md#publication-gates).
+## Run the app
+
+1. Download the archive for your OS and CPU and its matching `.sha256` file from the [latest release](https://github.com/stescobedo92/AgentUsageMonitor/releases/latest). You can also [build from source](#build-and-run).
+2. Compare the archive's SHA-256 with the checksum. Extract the **entire archive** and open the folder named `AgentUsageMonitor-<version>-<platform>`.
+3. Launch the app from that folder.
+
+| System | Archive suffix | Launch |
+| --- | --- | --- |
+| Windows x64 | `windows-x64.zip` | Double-click `AgentUsageMonitor.exe` or run `.\AgentUsageMonitor.exe` in PowerShell. |
+| Linux x64 | `linux-x64.tar.gz` | Run `./AgentUsageMonitor` in a graphical session with GTK 4.6 or newer. |
+| macOS Apple silicon | `macos-arm64.zip` | Double-click `AgentUsageMonitor.app` or run `open ./AgentUsageMonitor.app`. |
+| macOS Intel | `macos-x64.zip` | Double-click `AgentUsageMonitor.app` or run `open ./AgentUsageMonitor.app`. |
+
+On Windows, keep `Microsoft.WindowsAppRuntime.Bootstrap.dll` beside the EXE and launch the EXE directly. A separate symbolic link can prevent the DLL from loading. The [Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) is required. Windows App Runtime 2.7.2 or later in the 2.x family (x64) enables WinUI 3. If framework initialization fails, the app uses Windows common controls.
+
+On macOS, Gatekeeper may block the app because it lacks a Developer ID signature and notarization.
+
+**No window at startup?** Look for the bar chart icon in the notification area or menu bar. Select it for the compact view or choose **Open window** from its menu. **Refresh** reads a new snapshot without adding it to the previous one. See the [usage guide](docs/USAGE.md) for controls and limitations.
+
+## Screenshots
+
+These are captures of the running application with synthetic counters in isolated profiles. Windows shows the [agent icons](docs/ICONS.md) in both views. The Linux session used GTK 4 under Xvfb with a simulated tray host.
+
+| Windows · WinUI 3 | Linux · GTK 4 |
+| :---: | :---: |
+| [![Windows tray panel with the Claude Code card expanded](docs/images/windows-panel.png)](docs/images/windows-panel.png) | [![Linux compact window showing token counts and an unavailable source](docs/images/linux-panel.png)](docs/images/linux-panel.png) |
+
+<details>
+<summary>Full reports on Windows and Linux</summary>
+
+**Windows**
+
+![WinUI 3 report with separate counters for Codex, Claude Code and OpenCode](docs/images/windows-window.png)
+
+**Linux**
+
+![GTK 4 report with grouped metrics, units and source information](docs/images/linux-window.png)
+
+</details>
+
+**macOS** builds and tests run on Apple silicon and Intel in CI. An AppKit desktop screenshot is not yet available.
 
 ## Desktop interfaces
 
 - **Windows** uses WinUI 3, C++/WinRT and native XAML controls. Click a header or focus it with Tab and press Space or Enter. Cards start closed, expand independently and preserve their state across refreshes while present. The flyout grows up to 710 device-independent pixels or 85% of the work area, then scrolls. The icon uses `Shell_NotifyIconW`. Right-click for commands.
 - **Linux** uses GTK 4 header bars, lists and themed controls. A [StatusNotifierItem](https://specifications.freedesktop.org/status-notifier-item/latest/status-notifier-watcher.html) and DBusMenu provide the icon and actions. A compatible session bus, watcher and host are required. Desktop settings determine theme, placement and whether a click opens the view or a menu. Wayland positioning is compositor-controlled.
-- **macOS** uses Objective-C++ and AppKit, with an `NSStatusItem`, transient popover and grouped [NSTableView](https://developer.apple.com/documentation/appkit/nstableview). The compact view favors primary token counts. The full view shows every available category. Use Command+O, Command+R and Command+Q for the window, refresh and quit. The macOS build still needs verification on a Mac.
+- **macOS** uses Objective-C++ and AppKit, with an `NSStatusItem`, transient popover and grouped [NSTableView](https://developer.apple.com/documentation/appkit/nstableview). The compact view favors primary token counts. The full view shows every available category. Use Command+O, Command+R and Command+Q for the window, refresh and quit.
 
 When the tray is unavailable the main window opens with an explanation and closing it exits. Otherwise closing hides the window. Exit or Quit stops the process. No login item or background service is installed. System-provided window controls and dialogs may follow the OS language.
 
@@ -34,6 +74,8 @@ The monitor looks for `codex`, `claude`, `opencode`, `gemini`, `copilot` and `ai
 Discovery uses file metadata and never executes agent programs. A same-named shim can be a false positive. Shell aliases, GUI-only installations and other profiles may be missed. Opening a view or refreshing starts a worker that reads fixed local data sources. The monitor has no upload, telemetry or account login. It does not query conversations, conversation titles, authentication files or API keys. SQLite can read pages containing adjacent fields and manage WAL sidecars. The JSON statistics file is parsed in memory. See [security boundaries](SECURITY.md) before using redirected or shared directories.
 
 ## Build and run
+
+Run the following commands from the project root. The last command in each example starts the app. For packaging, see the [release workflow](.github/workflows/release.yml), [publication checks](docs/RELEASES.md#publication-gates) and [source inventory](docs/source-files.txt).
 
 Use CMake 3.24 or newer, Ninja, Git, a C++20 compiler and an existing vcpkg installation. The pinned [manifest](vcpkg.json) resolves SQLite, nlohmann/json and Google Test into the build tree. Dependency downloads may require network access at build time. Use a new build directory when switching toolchains. No system-wide vcpkg integration is required.
 

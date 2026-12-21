@@ -4,7 +4,10 @@
       BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
       RowDefinitions="Auto,Auto" RowSpacing="14">
     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-        <FontIcon x:Name="Glyph" Glyph="&#xE756;" FontSize="18" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+        <Viewbox x:Name="AgentIcon" Width="24" Height="24" IsHitTestVisible="False"
+                 AutomationProperties.AccessibilityView="Raw">
+            <FontIcon Glyph="&#xE756;" FontSize="18"/>
+        </Viewbox>
         <StackPanel Grid.Column="1" Spacing="2">
             <TextBlock x:Name="Name" FontSize="17" FontWeight="SemiBold"/>
             <TextBlock x:Name="Source" FontSize="12" TextWrapping="Wrap"

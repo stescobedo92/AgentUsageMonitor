@@ -35,7 +35,9 @@ Build jobs have `contents: read`. Only the tag-only publication job has `content
 
 Creation, asset upload and publication are separate operations. A failed upload can leave a draft. Inspect that draft and existing release state before retrying. Protect version tags against unauthorized creation, replacement or deletion and review workflow changes before granting release rights. The last tag check cannot prevent a later race. Releases inherit repository visibility. Review author and committer metadata before exposing any history publicly.
 
-See GitHub's [runner list](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) and [artifact action](https://github.com/actions/upload-artifact). Hosted images and system libraries can change. Both macOS runner labels must remain available for publication. Each macOS archive targets one CPU. The matrix does not cover ARM Windows, other Linux distributions or portable installers. Hosted jobs and remote publication have not been executed here.
+See GitHub's [runner list](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) and [artifact action](https://github.com/actions/upload-artifact). Hosted images and system libraries can change. Both macOS runner labels must remain available for publication. Each macOS archive targets one CPU. The matrix does not cover ARM Windows, other Linux distributions or portable installers.
+
+The [v1.0.0 tag run](https://github.com/stescobedo92/AgentUsageMonitor/actions/runs/50903566736) built and published all four archives and their checksums. Always use the checksum of the [published archive](https://github.com/stescobedo92/AgentUsageMonitor/releases/tag/v1.0.0) for distribution. A separate branch build of the same commit can produce different bytes.
 
 ## Run the checks locally
 
@@ -71,15 +73,17 @@ python3 tools/verify_package.py out/build/macos-release/packages macos-arm64
 
 Use a clean, private build tree. The verifier expects one archive and one checksum plus the CPack working directory. Check the checksum against a trusted source before extraction. Local builds using system libraries may need different notices before redistribution. Sign and test distribution builds intentionally. App signing and macOS notarization are outside this workflow.
 
-### Test publication without GitHub
+### Test the workflow without GitHub
 
-Run `python3 tests/release_workflow.py -v` on Linux with Bash, PyYAML and the standard checksum utilities. The test executes the workflow's two publication shell blocks against temporary fixtures. A local function substitutes for GitHub CLI. Its isolated PATH excludes the real CLI, and no GitHub token is passed. Cases cover the exact eight assets, missing architecture, checksum mismatch, invalid tag, mismatched package version and a moved tag. These tests cannot validate remote authorization, runner availability, Apple SDK compilation or release visibility.
+Run `python3 tests/release_workflow.py -v` on Linux with Bash, PyYAML and the standard checksum utilities. Three tests exercise the macOS shell step with a substitute for `lipo`. They check the argument order for both CPUs, failure propagation and rejection of unknown platforms. The executable must come before `-verify_arch` because every following argument names an architecture.
 
-## Proposed source set
+Six tests run the two publication shell blocks against temporary fixtures. A local function substitutes for GitHub CLI. Its isolated PATH excludes the real CLI, and no GitHub token is passed. Cases cover the exact eight assets, missing architecture, checksum mismatch, invalid tag, mismatched package version and a moved tag. These tests cannot validate remote authorization, runner availability, Apple SDK compilation or release visibility.
 
-[The inventory](source-files.txt) lists the exact candidate files. It includes the root build configuration, Git attributes and ignore rules, native code and resources, synthetic tests, verification scripts, workflow and documentation. All entries must be UTF-8 text. Keep screenshots, mockups and other local previews in `out/previews/`. Use English for project text and commit messages.
+## Source inventory
 
-Run these checks from the project root without initializing Git.
+[The inventory](source-files.txt) lists the project files. The only binary entries are the README icon and four reviewed screenshots in `docs/images/`. The icon comes from `aum::iconPixels`. Both Windows and Linux captures use isolated profiles with synthetic counters. Keep raw captures and mockups in `out/previews/`. Use English for project text and commit messages.
+
+Run these checks from the project root.
 
 ```sh
 python3 tools/review_sources.py
@@ -87,6 +91,6 @@ python3 tools/review_sources.py --hashes
 actionlint .github/workflows/release.yml
 ```
 
-Use `python` on Windows. The source review compares the inventory to files outside designated local directories and reports mismatches for review. It rejects links, unexpected file types and common secret patterns in candidate text. Review every intentional addition before updating the inventory. Review image pixels and metadata separately. Hash output can be saved under `out/` for comparison on the same machine.
+Use `python` on Windows. The source review compares the inventory to files outside designated local directories. It rejects links, unexpected file types, modified images and common secret patterns in UTF-8 text. Inspect the pixels and metadata of any new capture before updating the SHA-256 values in `tools/review_sources.py`. Save local checksums under `out/`.
 
 Exclude IDE state, builds, scratch scripts, test logs, generated projections, dependency trees, archives, user CMake presets, local agent directories, credentials, transcripts, cache JSON and SQLite databases including their sidecars. [Ignore rules](../.gitignore) are a second precaution. Keep credentials and real samples outside the project even when ignored. Use an explicit file list for a future upload and inspect staged changes. The inventory checker is a local aid with limited pattern coverage. It cannot establish that a file contains no confidential information.

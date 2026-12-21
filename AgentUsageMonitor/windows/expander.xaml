@@ -4,8 +4,10 @@
           IsExpanded="False" Padding="16,12">
     <Expander.Header>
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,4">
-            <FontIcon x:Name="Glyph" Glyph="&#xE756;" FontSize="16"
-                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+            <Viewbox x:Name="AgentIcon" Width="20" Height="20" IsHitTestVisible="False"
+                     AutomationProperties.AccessibilityView="Raw">
+                <FontIcon Glyph="&#xE756;" FontSize="16"/>
+            </Viewbox>
             <TextBlock Grid.Column="1" x:Name="Name" FontSize="14" FontWeight="SemiBold"
                        VerticalAlignment="Center" TextWrapping="Wrap"/>
             <Border Grid.Column="2" x:Name="Badge" Background="{ThemeResource ControlFillColorSecondaryBrush}"

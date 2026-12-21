@@ -14,3 +14,4 @@
 #define IDR_SECTION 202
 #define IDR_NUMBER 203
 #define IDR_EXPANDER 204
+#define IDR_AGENT_ICONS 205

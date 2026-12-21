@@ -47,7 +47,7 @@ function(aum_enable_winui target)
         VERBATIM)
     target_sources(${target} PRIVATE windows/winui.cpp "${generated}/projection.stamp")
     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/windows")
-    foreach(view IN ITEMS dashboard panel section metric expander)
+    foreach(view IN ITEMS dashboard panel section metric expander agent-icons)
         set_property(SOURCE windows/window.rc APPEND PROPERTY OBJECT_DEPENDS
             "${CMAKE_CURRENT_SOURCE_DIR}/windows/${view}.xaml")
     endforeach()

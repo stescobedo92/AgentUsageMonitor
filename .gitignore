@@ -53,7 +53,14 @@ __pycache__/
 *.msix
 *.dmg
 *.pkg
-/docs/*.png
+
+# Keep raw screenshots local. Only reviewed README assets are tracked.
+*.png
+!/docs/images/agent-usage-monitor.png
+!/docs/images/linux-panel.png
+!/docs/images/linux-window.png
+!/docs/images/windows-panel.png
+!/docs/images/windows-window.png
 
 # Local agent state, raw fixtures, transcripts and authentication material
 .codex/

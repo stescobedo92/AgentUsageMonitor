@@ -8,6 +8,7 @@ IDR_PANEL RCDATA "panel.xaml"
 IDR_SECTION RCDATA "section.xaml"
 IDR_NUMBER RCDATA "metric.xaml"
 IDR_EXPANDER RCDATA "expander.xaml"
+IDR_AGENT_ICONS RCDATA "agent-icons.xaml"
 #endif
 
 IDD_MONITOR DIALOGEX 0, 0, 490, 355

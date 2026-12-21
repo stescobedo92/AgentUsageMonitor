@@ -38,10 +38,14 @@ The app may expose counters to people who can see the screen and to accessibilit
 | Linux core, AddressSanitizer and UndefinedBehaviorSanitizer | 29 of 29 passed with leak detection enabled. GUI libraries were outside this sanitizer run. |
 | Linux packaged app on Xvfb | Fallback without a watcher, simulated registration, menu bounds, compact view, full window and exit passed. The virtual display reported DRI3 warnings with software rendering. |
 | Python verifier | 8 of 8 passed on both Windows and Linux. Windows ZIP and Linux tar.gz were checked and extracted locally. |
-| Offline publication | 6 of 6 passed in Linux with a substitute CLI and synthetic archives. No remote calls were made by these tests. |
+| Offline release workflow | 9 of 9 passed on Linux. Three checks cover the macOS architecture command and six cover publication using synthetic archives and a substitute CLI. |
 | Static checks | Cppcheck 2.14.0 exhaustive warning, performance and portability checks for Windows and Linux C++ sources. No diagnostics in the final run. actionlint 1.7.12 accepted the workflow. |
 
 The Windows UI Automation check uses generated counters. It tests hidden startup, a simulated tray notification, accessible headers, resizing, independent expansion, refresh, reopening and exit. Keyboard testing is separate. Some attempts stopped before input with **No foreground permission to test keys**. Such attempts are excluded from successful results. The script returns 2 for this condition. The independent keyboard rerun passed with Tab, Space and Enter, including resizing and state retention after refresh. See [reproduction commands](docs/RELEASES.md).
+
+## Hosted verification
+
+The [v1.0.0 workflow](https://github.com/stescobedo92/AgentUsageMonitor/actions/runs/50903566736) passed on Windows x64 (31 Google Tests), Linux x64 and both macOS CPUs (29 each). All four jobs passed eight archive tests. The tag job published the four packages with checksums. The macOS jobs checked the binaries with `lipo` and did not exercise the AppKit interface.
 
 ## Residual risks and limits
 
@@ -49,4 +53,4 @@ The Windows UI Automation check uses generated counters. It tests hidden startup
 - SQLite opens the main database read-only. SQLite may manage [WAL shared-memory files](https://www.sqlite.org/wal.html), and physical pages can contain unrelated fields. Queries never select message bodies or credentials. The statistics JSON is parsed in memory, including unknown fields. The app cannot prove a correctly named file is genuine or that reported counters are accurate.
 - The 150 ms SQLite busy timeout and three-second progress callback limit typical contention and VM work. They cannot interrupt a stalled filesystem call. The asynchronous worker can delay shutdown. Resource caps can exclude unusually large but valid data.
 - The local user can replace binaries or trusted build inputs. Checksums detect accidental changes only when compared with a trusted reference. The archive verifier is intended for local build outputs and cannot authenticate arbitrary downloads. Review package provenance, redistribution terms and signing before public distribution.
-- No hosted Actions run, signing, notarization, real macOS execution, physical Linux desktop tray, Wayland test, screen-reader certification or exhaustive fuzzing was performed. Recheck support status and advisories before each release. Report problems privately to the maintainer with minimal synthetic steps. Do not attach profile files, conversation logs, credentials or real usage screenshots.
+- Developer ID signing, notarization, interactive macOS testing, physical Linux desktop tray testing, Wayland testing, screen-reader certification and exhaustive fuzzing remain outside this review. Recheck support status and advisories before each release. Report problems privately to the maintainer with minimal synthetic steps. Do not attach profile files, conversation logs, credentials or real usage screenshots.

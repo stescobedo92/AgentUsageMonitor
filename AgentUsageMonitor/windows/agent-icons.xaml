@@ -1,0 +1,138 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Vector marks adapted for WinUI. See docs/ICONS.md for sources.
+    MIT License
+
+    Copyright (c) 2023 LobeHub
+    Copyright (c) 2025 opencode
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+    -->
+
+    <DataTemplate x:Key="Codex">
+        <Canvas Width="24" Height="24">
+            <Path Fill="#FFFFFF"
+                  Data="F0 M 19.503 0 H 4.496 A 4.496 4.496 0 0 0 0 4.496 v 15.007 A 4.496 4.496 0 0 0 4.496 24
+                        h 15.007 A 4.496 4.496 0 0 0 24 19.503 V 4.496 A 4.496 4.496 0 0 0 19.503 0 z"/>
+            <Path Data="F0 M 9.064 3.344 a 4.578 4.578 0 0 1 2.285 -0.312 c 1 0.115 1.891 0.54 2.673 1.275
+                        c 0.01 0.01 0.024 0.017 0.037 0.021 a 0.09 0.09 0 0 0 0.043 0 a 4.55 4.55 0 0 1 3.046 0.275
+                        l 0.047 0.022 l 0.116 0.057 a 4.581 4.581 0 0 1 2.188 2.399
+                        c 0.209 0.51 0.313 1.041 0.315 1.595 a 4.24 4.24 0 0 1 -0.134 1.223
+                        a 0.123 0.123 0 0 0 0.03 0.115 c 0.594 0.607 0.988 1.33 1.183 2.17
+                        c 0.289 1.425 -0.007 2.71 -0.887 3.854 l -0.136 0.166 a 4.548 4.548 0 0 1 -2.201 1.388
+                        a 0.123 0.123 0 0 0 -0.081 0.076 c -0.191 0.551 -0.383 1.023 -0.74 1.494
+                        c -0.9 1.187 -2.222 1.846 -3.711 1.838 c -1.187 -0.006 -2.239 -0.44 -3.157 -1.302
+                        a 0.107 0.107 0 0 0 -0.105 -0.024 c -0.388 0.125 -0.78 0.143 -1.204 0.138
+                        a 4.441 4.441 0 0 1 -1.945 -0.466 a 4.544 4.544 0 0 1 -1.61 -1.335
+                        c -0.152 -0.202 -0.303 -0.392 -0.414 -0.617 a 5.81 5.81 0 0 1 -0.37 -0.961
+                        a 4.582 4.582 0 0 1 -0.014 -2.298 a 0.124 0.124 0 0 0 0.006 -0.056
+                        a 0.085 0.085 0 0 0 -0.027 -0.048 a 4.467 4.467 0 0 1 -1.034 -1.651
+                        a 3.896 3.896 0 0 1 -0.251 -1.192 a 5.189 5.189 0 0 1 0.141 -1.6
+                        c 0.337 -1.112 0.982 -1.985 1.933 -2.618 c 0.212 -0.141 0.413 -0.251 0.601 -0.33
+                        c 0.215 -0.089 0.43 -0.164 0.646 -0.227 a 0.098 0.098 0 0 0 0.065 -0.066
+                        a 4.51 4.51 0 0 1 0.829 -1.615 a 4.535 4.535 0 0 1 1.837 -1.388 z m 3.482 10.565
+                        a 0.637 0.637 0 0 0 0 1.272 h 3.636 a 0.637 0.637 0 1 0 0 -1.272 h -3.636 z M 8.462 9.23
+                        a 0.637 0.637 0 0 0 -1.106 0.631 l 1.272 2.224 l -1.266 2.136 a 0.636 0.636 0 1 0 1.095 0.649
+                        l 1.454 -2.455 a 0.636 0.636 0 0 0 0.005 -0.64 L 8.462 9.23 z">
+                <Path.Fill>
+                    <LinearGradientBrush MappingMode="Absolute" StartPoint="12,3" EndPoint="12,21">
+                        <GradientStop Offset="0" Color="#B1A7FF"/>
+                        <GradientStop Offset="0.5" Color="#7A9DFF"/>
+                        <GradientStop Offset="1" Color="#3941FF"/>
+                    </LinearGradientBrush>
+                </Path.Fill>
+            </Path>
+        </Canvas>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Claude Code">
+        <Canvas Width="24" Height="24">
+            <Path Fill="#D97757"
+                  Data="F0 M 20.998 10.949 H 24 v 3.102 h -3 v 3.028 h -1.487 V 20 H 18 v -2.921 h -1.487 V 20 H 15
+                        v -2.921 H 9 V 20 H 7.488 v -2.921 H 6 V 20 H 4.487 v -2.921 H 3 V 14.05 H 0 V 10.95 h 3 V 5
+                        h 17.998 v 5.949 z M 6 10.949 h 1.488 V 8.102 H 6 v 2.847 z m 10.51 0 H 18 V 8.102 h -1.49
+                        v 2.847 z"/>
+        </Canvas>
+    </DataTemplate>
+
+    <DataTemplate x:Key="OpenCode">
+        <Canvas Width="24" Height="24">
+            <Canvas Canvas.Left="4" Canvas.Top="2">
+                <Path Fill="{ThemeResource TextFillColorTertiaryBrush}" Data="M12 16H4V8H12V16Z"/>
+                <Path Fill="{ThemeResource TextFillColorPrimaryBrush}" Data="F0 M12 4H4V16H12V4ZM16 20H0V0H16V20Z"/>
+            </Canvas>
+        </Canvas>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Gemini CLI">
+        <Canvas Width="24" Height="24">
+            <Path Data="F0 M 0 4.391 A 4.391 4.391 0 0 1 4.391 0 h 15.217 A 4.391 4.391 0 0 1 24 4.391 v 15.217
+                        A 4.391 4.391 0 0 1 19.608 24 H 4.391 A 4.391 4.391 0 0 1 0 19.608 V 4.391 z">
+                <Path.Fill>
+                    <LinearGradientBrush MappingMode="Absolute" StartPoint="24,6.587" EndPoint="0,16.494">
+                        <GradientStop Offset="0" Color="#EE4D5D"/>
+                        <GradientStop Offset="0.328" Color="#B381DD"/>
+                        <GradientStop Offset="0.476" Color="#207CFE"/>
+                    </LinearGradientBrush>
+                </Path.Fill>
+            </Path>
+            <Path Fill="#1E1E2E"
+                  Data="F0 M 19.74 1.444 a 2.816 2.816 0 0 1 2.816 2.816 v 15.48 a 2.816 2.816 0 0 1 -2.816 2.816
+                        H 4.26 a 2.816 2.816 0 0 1 -2.816 -2.816 V 4.26 A 2.816 2.816 0 0 1 4.26 1.444 h 15.48 z
+                        M 7.236 8.564 l 7.752 3.728 l -7.752 3.727 v 2.802 l 9.557 -4.596 v -3.866 L 7.236 5.763
+                        v 2.801 z"/>
+        </Canvas>
+    </DataTemplate>
+
+    <DataTemplate x:Key="GitHub Copilot CLI">
+        <Canvas Width="24" Height="24">
+            <Path Fill="{ThemeResource TextFillColorPrimaryBrush}"
+                  Data="F0 M 19.245 5.364 c 1.322 1.36 1.877 3.216 2.11 5.817 c 0.622 0 1.2 0.135 1.592 0.654
+                        l 0.73 0.964 c 0.21 0.278 0.323 0.61 0.323 0.955 v 2.62 c 0 0.339 -0.173 0.669 -0.453 0.868
+                        C 20.239 19.602 16.157 21.5 12 21.5 c -4.6 0 -9.205 -2.583 -11.547 -4.258
+                        c -0.28 -0.2 -0.452 -0.53 -0.453 -0.868 v -2.62 c 0 -0.345 0.113 -0.679 0.321 -0.956
+                        l 0.73 -0.963 c 0.392 -0.517 0.974 -0.654 1.593 -0.654 l 0.029 -0.297
+                        c 0.25 -2.446 0.81 -4.213 2.082 -5.52 c 2.461 -2.54 5.71 -2.851 7.146 -2.864 h 0.198
+                        c 1.436 0.013 4.685 0.323 7.146 2.864 z m -7.244 4.328 c -0.284 0 -0.613 0.016 -0.962 0.05
+                        c -0.123 0.447 -0.305 0.85 -0.57 1.108 c -1.05 1.023 -2.316 1.18 -2.994 1.18
+                        c -0.638 0 -1.306 -0.13 -1.851 -0.464 c -0.516 0.165 -1.012 0.403 -1.044 0.996
+                        a 65.882 65.882 0 0 0 -0.063 2.884 l -0.002 0.48 c -0.002 0.563 -0.005 1.126 -0.013 1.69
+                        c 0.002 0.326 0.204 0.63 0.51 0.765 c 2.482 1.102 4.83 1.657 6.99 1.657
+                        c 2.156 0 4.504 -0.555 6.985 -1.657 a 0.854 0.854 0 0 0 0.51 -0.766
+                        c 0.03 -1.682 0.006 -3.372 -0.076 -5.053 c -0.031 -0.596 -0.528 -0.83 -1.046 -0.996
+                        c -0.546 0.333 -1.212 0.464 -1.85 0.464 c -0.677 0 -1.942 -0.157 -2.993 -1.18
+                        c -0.266 -0.258 -0.447 -0.661 -0.57 -1.108 c -0.32 -0.032 -0.64 -0.049 -0.96 -0.05 z
+                        m -2.525 4.013 c 0.539 0 0.976 0.426 0.976 0.95 v 1.753 c 0 0.525 -0.437 0.95 -0.976 0.95
+                        a 0.964 0.964 0 0 1 -0.976 -0.95 v -1.752 c 0 -0.525 0.437 -0.951 0.976 -0.951 z m 5 0
+                        c 0.539 0 0.976 0.426 0.976 0.95 v 1.753 c 0 0.525 -0.437 0.95 -0.976 0.95
+                        a 0.964 0.964 0 0 1 -0.976 -0.95 v -1.752 c 0 -0.525 0.437 -0.951 0.976 -0.951 z M 7.635 5.087
+                        c -1.05 0.102 -1.935 0.438 -2.385 0.906 c -0.975 1.037 -0.765 3.668 -0.21 4.224
+                        c 0.405 0.394 1.17 0.657 1.995 0.657 h 0.09 c 0.649 -0.013 1.785 -0.176 2.73 -1.11
+                        c 0.435 -0.41 0.705 -1.433 0.675 -2.47 c -0.03 -0.834 -0.27 -1.52 -0.63 -1.813
+                        c -0.39 -0.336 -1.275 -0.482 -2.265 -0.394 z m 6.465 0.394 c -0.36 0.292 -0.6 0.98 -0.63 1.813
+                        c -0.03 1.037 0.24 2.06 0.675 2.47 c 0.968 0.957 2.136 1.104 2.776 1.11 h 0.044
+                        c 0.825 0 1.59 -0.263 1.995 -0.657 c 0.555 -0.556 0.765 -3.187 -0.21 -4.224
+                        c -0.45 -0.468 -1.335 -0.804 -2.385 -0.906 c -0.99 -0.088 -1.875 0.058 -2.265 0.394 z
+                        M 12 7.615 c -0.24 0 -0.525 0.015 -0.84 0.044 c 0.03 0.16 0.045 0.336 0.06 0.526 l -0.001 0.159
+                        a 2.94 2.94 0 0 1 -0.014 0.25 c 0.225 -0.022 0.425 -0.027 0.612 -0.028 h 0.366
+                        c 0.187 0 0.387 0.006 0.612 0.028 c -0.015 -0.146 -0.015 -0.277 -0.015 -0.409
+                        c 0.015 -0.19 0.03 -0.365 0.06 -0.526 a 9.29 9.29 0 0 0 -0.84 -0.044 z"/>
+        </Canvas>
+    </DataTemplate>
+</ResourceDictionary>

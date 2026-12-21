@@ -72,6 +72,7 @@ struct View {
     TextBlock summary{nullptr};
     StackPanel cards{nullptr};
     Button refresh{nullptr};
+    ResourceDictionary agentIcons{nullptr};
     bool compact{};
 
     void create(bool panel) {
@@ -79,6 +80,7 @@ struct View {
         window = Window();
         window.Title(panel ? L"Local usage" : L"Agent Usage Monitor");
         root = load<Grid>(panel ? IDR_PANEL : IDR_MAIN);
+        agentIcons = load<ResourceDictionary>(IDR_AGENT_ICONS);
         window.SystemBackdrop(Media::MicaBackdrop{});
         window.Content(root);
         summary = child<TextBlock>(root, L"Summary");
@@ -111,13 +113,11 @@ struct View {
         title.Text(to_hstring(data.name));
         auto source = child<TextBlock>(card, L"Source");
         auto values = child<Grid>(card, L"Metrics");
-        auto icon = child<FontIcon>(card, L"Glyph");
-        if (data.name == "Codex") {
-            icon.Glyph(L"\uE943");
-        } else if (data.name == "Claude Code") {
-            icon.Glyph(L"\uE8A5");
-        } else if (data.name == "OpenCode") {
-            icon.Glyph(L"\uE756");
+        // Each card owns its visual. Unknown agents retain the XAML fallback.
+        const auto key = box_value(to_hstring(data.name));
+        if (agentIcons.HasKey(key)) {
+            const auto icon = agentIcons.Lookup(key).as<DataTemplate>().LoadContent();
+            child<Viewbox>(card, L"AgentIcon").Child(icon.as<UIElement>());
         }
         const bool missing = data.rows.empty() || data.rows.front().unit.empty();
         const auto note = missing ? "Unavailable" : data.note();

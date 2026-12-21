@@ -17,6 +17,7 @@ AgentUsageMonitor/report.h
 AgentUsageMonitor/sqlite_usage.cpp
 AgentUsageMonitor/usage.cpp
 AgentUsageMonitor/usage.h
+AgentUsageMonitor/windows/agent-icons.xaml
 AgentUsageMonitor/windows/app.manifest
 AgentUsageMonitor/windows/dashboard.xaml
 AgentUsageMonitor/windows/expander.xaml
@@ -38,12 +39,19 @@ CMakePresets.json
 README.md
 SECURITY.md
 cmake/Packaging.cmake
+docs/ICONS.md
 docs/RELEASES.md
 docs/USAGE.md
+docs/images/agent-usage-monitor.png
+docs/images/linux-panel.png
+docs/images/linux-window.png
+docs/images/windows-panel.png
+docs/images/windows-window.png
 docs/source-files.txt
 tests/CMakeLists.txt
 tests/detection_test.cpp
 tests/fixture.h
+tests/icons_test.py
 tests/linux_desktop.py
 tests/package_test.py
 tests/release_workflow.py
