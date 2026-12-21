@@ -1,0 +1,22 @@
+<Expander xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+          IsExpanded="False" Padding="16,12">
+    <Expander.Header>
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,4">
+            <FontIcon x:Name="Glyph" Glyph="&#xE756;" FontSize="16"
+                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+            <TextBlock Grid.Column="1" x:Name="Name" FontSize="14" FontWeight="SemiBold"
+                       VerticalAlignment="Center" TextWrapping="Wrap"/>
+            <Border Grid.Column="2" x:Name="Badge" Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                    CornerRadius="4" Padding="7,3" VerticalAlignment="Center">
+                <TextBlock x:Name="Note" FontSize="12" TextWrapping="Wrap"/>
+            </Border>
+        </Grid>
+    </Expander.Header>
+    <StackPanel Spacing="10">
+        <Grid x:Name="Metrics" ColumnSpacing="12" RowSpacing="10"/>
+        <TextBlock x:Name="Source" FontSize="12" TextWrapping="Wrap"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+    </StackPanel>
+</Expander>

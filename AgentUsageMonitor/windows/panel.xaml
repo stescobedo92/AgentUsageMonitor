@@ -1,0 +1,27 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" RowDefinitions="Auto,*,Auto"
+      Background="{ThemeResource LayerFillColorDefaultBrush}">
+    <Grid Margin="20,16,16,14" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+        <StackPanel Spacing="3">
+            <TextBlock Text="Local usage" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock x:Name="Summary" Text="Reading data…" FontSize="12" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        </StackPanel>
+        <Button Grid.Column="1" x:Name="Refresh" AutomationProperties.Name="Refresh"
+                ToolTipService.ToolTip="Refresh" Style="{StaticResource SubtleButtonStyle}" Width="32" Padding="0">
+            <FontIcon Glyph="&#xE72C;" FontSize="15"/>
+        </Button>
+        <Button Grid.Column="2" x:Name="Close" AutomationProperties.Name="Close panel"
+                ToolTipService.ToolTip="Close panel" Style="{StaticResource SubtleButtonStyle}" Width="32" Padding="0">
+            <FontIcon Glyph="&#xE711;" FontSize="14"/>
+        </Button>
+    </Grid>
+    <ScrollViewer Grid.Row="1" x:Name="Viewport" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                  AutomationProperties.Name="Usage summary">
+        <StackPanel x:Name="Cards" VerticalAlignment="Top" Margin="16,0,16,8" Spacing="8"/>
+    </ScrollViewer>
+    <Grid Grid.Row="2" Margin="16,10,16,16" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <Button x:Name="Open" HorizontalAlignment="Stretch" Content="Open window" Style="{StaticResource AccentButtonStyle}"/>
+        <Button Grid.Column="1" x:Name="Exit" Content="Exit" MinWidth="76"/>
+    </Grid>
+</Grid>

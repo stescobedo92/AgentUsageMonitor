@@ -1,0 +1,84 @@
+# Agent Usage Monitor
+
+A C++20 desktop monitor for cumulative AI agent usage saved on this device. It starts in the system tray or menu bar when an icon is available. Select the icon for a compact view, or use **Open window** for the full report. Use **Refresh** to read a new snapshot. The application never adds successive snapshots together.
+
+[Using the app](docs/USAGE.md) · [Release builds](docs/RELEASES.md) · [Security review and test results](SECURITY.md) · [Source inventory](docs/source-files.txt)
+
+The [GitHub Actions workflow](.github/workflows/release.yml) prepares Windows x64, Linux x64, macOS Apple silicon and macOS Intel archives. Only a matching stable version tag push can publish a GitHub Release after every target passes. See the [release gates and limitations](docs/RELEASES.md#publication-gates).
+
+## Desktop interfaces
+
+- **Windows** uses WinUI 3, C++/WinRT and native XAML controls. Click a header or focus it with Tab and press Space or Enter. Cards start closed, expand independently and preserve their state across refreshes while present. The flyout grows up to 710 device-independent pixels or 85% of the work area, then scrolls. The icon uses `Shell_NotifyIconW`. Right-click for commands.
+- **Linux** uses GTK 4 header bars, lists and themed controls. A [StatusNotifierItem](https://specifications.freedesktop.org/status-notifier-item/latest/status-notifier-watcher.html) and DBusMenu provide the icon and actions. A compatible session bus, watcher and host are required. Desktop settings determine theme, placement and whether a click opens the view or a menu. Wayland positioning is compositor-controlled.
+- **macOS** uses Objective-C++ and AppKit, with an `NSStatusItem`, transient popover and grouped [NSTableView](https://developer.apple.com/documentation/appkit/nstableview). The compact view favors primary token counts. The full view shows every available category. Use Command+O, Command+R and Command+Q for the window, refresh and quit. The macOS build still needs verification on a Mac.
+
+When the tray is unavailable the main window opens with an explanation and closing it exits. Otherwise closing hides the window. Exit or Quit stops the process. No login item or background service is installed. System-provided window controls and dialogs may follow the OS language.
+
+## What the numbers mean
+
+The heading counts detected executables and sources with at least one measured value separately. The time is the local scan time. **Data only** means a compatible file exists without a matching executable. **Partial** indicates missing measurements. **Unavailable** includes missing, inaccessible, empty, unsafe or incompatible sources. Missing measurements have no invented unit or numeric placeholder.
+
+| Agent | Local source and precedence | Measurements and limits |
+| --- | --- | --- |
+| Codex | `state_5.sqlite` in `CODEX_SQLITE_HOME`, then `CODEX_HOME`, then `~/.codex` | Sums stored [thread counters](https://github.com/openai/codex/blob/main/codex-rs/state/migrations/0001_threads.sql) in `threads.tokens_used` once per thread. Includes archived threads. Forks can share history and deleted threads can be absent. Other schema versions are ignored. |
+| Claude Code | `stats-cache.json` in `CLAUDE_CONFIG_DIR` or `~/.claude` | Reads the observed `modelUsage` object. Sums input, output, cache read and cache creation tokens, and web search requests separately. Each category requires a counter on every model. Session and message counts are independent root fields. An ISO `lastComputedDate` is the cache date. This internal cache can be stale, absent or change format. |
+| OpenCode | `opencode/opencode.db` under `XDG_DATA_HOME` or `~/.local/share` | Uses [session counters](https://github.com/anomalyco/opencode/blob/dev/packages/core/src/session/sql.ts) in `session_v2` when present, otherwise `session`. Reports `tokens_input`, `tokens_output`, `tokens_reasoning`, `tokens_cache_read` and `tokens_cache_write` separately. Never combines both tables. |
+| Gemini CLI, GitHub Copilot CLI, Aider | Executable detection only | No supported local counters. The app gives an explanation instead of an estimate. |
+
+Claude Code fields are `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`, `webSearchRequests`, `totalSessions` and `totalMessages`. Explicit unsigned JSON zero is valid. Default SQLite zeros can mean missing instrumentation, so totals without a positive measurement are omitted. A row with all zero or missing counters marks a measured SQLite report partial. Negative, fractional and overflowing counts are rejected. Token categories may overlap. Coverage follows the records retained locally. The app cannot infer cost, billing periods, remaining quota or organization-wide consumption.
+
+### Discovery and privacy
+
+The monitor looks for `codex`, `claude`, `opencode`, `gemini`, `copilot` and `aider` on absolute PATH entries and in `~/.local/bin`, `~/.opencode/bin` and `~/.npm-global/bin`. Unix also checks `/usr/local/bin`, `/usr/bin`, and on macOS `/opt/homebrew/bin`, requiring execute permission. Windows looks for EXE, CMD, BAT and PS1 files and checks the user npm and WinGet link directories. It skips network drives and UNC paths. Home means USERPROFILE on Windows and HOME on Unix. Source overrides must be absolute. An invalid override can make the source unavailable.
+
+Discovery uses file metadata and never executes agent programs. A same-named shim can be a false positive. Shell aliases, GUI-only installations and other profiles may be missed. Opening a view or refreshing starts a worker that reads fixed local data sources. The monitor has no upload, telemetry or account login. It does not query conversations, conversation titles, authentication files or API keys. SQLite can read pages containing adjacent fields and manage WAL sidecars. The JSON statistics file is parsed in memory. See [security boundaries](SECURITY.md) before using redirected or shared directories.
+
+## Build and run
+
+Use CMake 3.24 or newer, Ninja, Git, a C++20 compiler and an existing vcpkg installation. The pinned [manifest](vcpkg.json) resolves SQLite, nlohmann/json and Google Test into the build tree. Dependency downloads may require network access at build time. Use a new build directory when switching toolchains. No system-wide vcpkg integration is required.
+
+### Windows x64
+
+Use an x64 Developer PowerShell with MSVC, Desktop development with C++, a recent Windows SDK including `cppwinrt.exe` and the vcpkg component. The default path matches Visual Studio 18 Community. Set the environment variable for a different installation.
+
+```powershell
+$env:VCPKG_ROOT = 'C:/Program Files/Microsoft Visual Studio/18/Community/VC/vcpkg'
+cmake --preset x64-release
+cmake --build out/build/x64-release --parallel
+ctest --test-dir out/build/x64-release --no-tests=error --output-on-failure
+.\out\build\x64-release\AgentUsageMonitor\AgentUsageMonitor.exe
+```
+
+The unpackaged WinUI build uses [dynamic runtime initialization](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/use-windows-app-sdk-run-time). CMake verifies pinned NuGet downloads and generates C++/WinRT projections. WebView2 metadata satisfies a build dependency. The app creates no browser. Keep the bootstrap DLL beside the executable. The Release preset links SQLite statically. WinUI needs Windows App Runtime 2.7.2 or later in the 2.x family (x64). If initialization fails the same executable uses the built-in Win32 interface. To build only common controls, configure with `-DAUM_WINUI=OFF`. That compact window has fixed dimensions and collapsible native list groups. If groups fail, a flat list keeps the measurements visible. The original blank list was fixed by creating groups before assigning rows to them.
+
+### Linux
+
+Use a recent GCC or Clang with C++20 support. GTK 4.6 or newer with development headers, GLib/GIO and pkg-config are system dependencies. The preset uses the native architecture.
+
+```sh
+export VCPKG_ROOT=/absolute/path/to/vcpkg
+cmake --preset linux-release
+cmake --build out/build/linux-release --parallel
+ctest --test-dir out/build/linux-release --no-tests=error --output-on-failure
+./out/build/linux-release/AgentUsageMonitor/AgentUsageMonitor
+```
+
+To use existing system libraries on Linux, leave VCPKG_ROOT and CMAKE_TOOLCHAIN_FILE unset in a fresh build directory. Provide SQLite 3.37 or newer, nlohmann_json and GTest CMake packages, and GTK development files on the normal search paths. Use supported, patched library builds. A nonstandard library prefix may require a process-local library search path.
+
+### macOS
+
+Use a current Xcode or Command Line Tools installation with Apple Clang, Apple SDK headers for macOS 14 or newer, AppKit and Objective-C++ ARC support. Build for the host architecture. The example uses the SDK's default deployment target.
+
+```sh
+export VCPKG_ROOT=/absolute/path/to/vcpkg
+cmake --preset macos-release
+cmake --build out/build/macos-release --parallel
+ctest --test-dir out/build/macos-release --no-tests=error --output-on-failure
+open out/build/macos-release/AgentUsageMonitor/AgentUsageMonitor.app
+```
+
+For a core-only build use `-DAUM_BUILD_GUI=OFF`. Use `-DBUILD_TESTING=OFF` to omit Google Test. For tests with synthetic data, manual desktop checks and CPack output see [Release builds](docs/RELEASES.md).
+
+## Extending the monitor
+
+Register each command and its fixed source in `detection.cpp`. Keep parsers independent of UI types. Use the path checks in `local_file.cpp`, restrict readers to dedicated aggregate fields and return typed `Usage` results. Add labels and singular/plural units in `usage.cpp` and fixtures covering missing, invalid and overlapping data. `report.cpp` creates the shared display model. Each desktop layer handles its own native controls and tray lifecycle.

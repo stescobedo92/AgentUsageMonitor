@@ -1,0 +1,15 @@
+{
+  "name": "agent-usage-monitor",
+  "version-string": "1.0.0",
+  "builtin-baseline": "0cd8f102740ded67d1f23db399054666f3b95c90",
+  "dependencies": [
+    "nlohmann-json",
+    "sqlite3"
+  ],
+  "features": {
+    "tests": {
+      "description": "Build Google Test fixtures",
+      "dependencies": ["gtest"]
+    }
+  }
+}

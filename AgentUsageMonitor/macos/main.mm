@@ -1,0 +1,301 @@
+#import <AppKit/AppKit.h>
+
+#include "report.h"
+
+#include <algorithm>
+#include <array>
+
+namespace {
+NSString* stringFrom(const std::string& text) {
+    return [NSString stringWithUTF8String:text.c_str()];
+}
+
+struct Line {
+    bool heading;
+    std::array<std::string, 3> columns;
+};
+
+NSButton* button(NSString* title, id target, SEL action) {
+    return [NSButton buttonWithTitle:title target:target action:action];
+}
+
+NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) {
+    NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:shortcut];
+    item.target = target;
+    return item;
+}
+} // namespace
+
+@interface Monitor : NSObject <NSApplicationDelegate, NSWindowDelegate>
+- (void)open:(id)sender;
+- (void)refresh:(id)sender;
+- (void)limits:(id)sender;
+@end
+
+@interface ReportController : NSViewController <NSTableViewDataSource, NSTableViewDelegate> {
+    std::vector<Line> _lines;
+}
+@property(nonatomic, weak) Monitor* owner;
+@property(nonatomic) BOOL compact;
+@property(nonatomic, strong) NSTableView* table;
+@property(nonatomic, strong) NSTextField* summary;
+@property(nonatomic, strong) NSButton* refreshButton;
+- (void)displayReport:(const aum::Report&)report;
+@end
+
+@implementation ReportController
+- (void)loadView {
+    NSView* view = [[NSView alloc] initWithFrame:self.compact ? NSMakeRect(0, 0, 450, 430)
+                                                            : NSMakeRect(0, 0, 760, 600)];
+    NSTextField* heading = [NSTextField labelWithString:self.compact ? @"Local usage" : @"Cumulative usage"];
+    heading.font = [NSFont systemFontOfSize:self.compact ? 17 : 23 weight:NSFontWeightSemibold];
+    self.refreshButton = button(@"Refresh", self.owner, @selector(refresh:));
+    self.summary = [NSTextField labelWithString:@"Reading local data…"];
+    self.summary.textColor = NSColor.secondaryLabelColor;
+    self.summary.font = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+
+    NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:view.bounds];
+    scroll.hasVerticalScroller = YES;
+    scroll.hasHorizontalScroller = YES;
+    scroll.borderType = NSBezelBorder;
+    self.table = [[NSTableView alloc] initWithFrame:scroll.contentView.bounds];
+    self.table.usesAlternatingRowBackgroundColors = YES;
+    self.table.rowHeight = 25;
+    self.table.columnAutoresizingStyle = NSTableViewFirstColumnOnlyAutoresizingStyle;
+    [self.table setAccessibilityLabel:@"Usage by agent"];
+    for (NSString* name in @[@"Metric", @"Total", @"Unit"]) {
+        NSTableColumn* column = [[NSTableColumn alloc] initWithIdentifier:name];
+        column.title = name;
+        const BOOL first = [name isEqualToString:@"Metric"];
+        const BOOL number = [name isEqualToString:@"Total"];
+        column.minWidth = first ? 150 : (number ? 125 : 84);
+        column.width = first ? (self.compact ? 170 : 315) : (number ? 135 : 92);
+        if (number) column.headerCell.alignment = NSTextAlignmentRight;
+        [self.table addTableColumn:column];
+    }
+    self.table.delegate = self;
+    self.table.dataSource = self;
+    scroll.documentView = self.table;
+    NSButton* details = self.compact ? button(@"Open window", self.owner, @selector(open:))
+                                     : button(@"Sources and limits", self.owner, @selector(limits:));
+    NSButton* exit = button(@"Quit", NSApp, @selector(terminate:));
+    for (NSView* item in @[heading, self.refreshButton, self.summary, scroll, details, exit]) {
+        item.translatesAutoresizingMaskIntoConstraints = NO;
+        [view addSubview:item];
+    }
+    const CGFloat gap = self.compact ? 14 : 20;
+    [NSLayoutConstraint activateConstraints:@[
+        [heading.leadingAnchor constraintEqualToAnchor:view.leadingAnchor constant:gap],
+        [heading.topAnchor constraintEqualToAnchor:view.topAnchor constant:gap],
+        [self.refreshButton.centerYAnchor constraintEqualToAnchor:heading.centerYAnchor],
+        [self.refreshButton.trailingAnchor constraintEqualToAnchor:view.trailingAnchor constant:-gap],
+        [self.summary.topAnchor constraintEqualToAnchor:heading.bottomAnchor constant:6],
+        [self.summary.leadingAnchor constraintEqualToAnchor:heading.leadingAnchor],
+        [self.summary.trailingAnchor constraintEqualToAnchor:self.refreshButton.trailingAnchor],
+        [scroll.topAnchor constraintEqualToAnchor:self.summary.bottomAnchor constant:12],
+        [scroll.leadingAnchor constraintEqualToAnchor:heading.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:self.refreshButton.trailingAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:details.topAnchor constant:-12],
+        [details.leadingAnchor constraintEqualToAnchor:heading.leadingAnchor],
+        [details.bottomAnchor constraintEqualToAnchor:view.bottomAnchor constant:-gap],
+        [exit.trailingAnchor constraintEqualToAnchor:scroll.trailingAnchor],
+        [exit.centerYAnchor constraintEqualToAnchor:details.centerYAnchor]
+    ]];
+    self.view = view;
+}
+
+- (void)displayReport:(const aum::Report&)report {
+    _lines.clear();
+    for (const auto& section : report.sections) {
+        _lines.push_back({true, {section.heading(self.compact), "", ""}});
+        const bool primaryOnly = self.compact && std::any_of(section.rows.begin(), section.rows.end(),
+            [](const auto& row) { return row.primary; });
+        for (const auto& row : section.rows) {
+            if (primaryOnly && !row.primary) continue;
+            _lines.push_back({false, {row.metric, row.amount, row.unit}});
+        }
+    }
+    self.summary.stringValue = stringFrom(report.summary);
+    [self.table reloadData];
+    self.refreshButton.enabled = YES;
+}
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView*)table {
+    return static_cast<NSInteger>(_lines.size());
+}
+
+- (BOOL)tableView:(NSTableView*)table isGroupRow:(NSInteger)row {
+    return _lines.at(row).heading;
+}
+
+- (NSView*)tableView:(NSTableView*)table viewForTableColumn:(NSTableColumn*)column row:(NSInteger)row {
+    const auto& line = _lines.at(row);
+    const NSUInteger index = line.heading || !column ? 0 : [table.tableColumns indexOfObject:column];
+    if (index >= line.columns.size()) return nil;
+    NSTextField* field = [NSTextField labelWithString:stringFrom(line.columns[index])];
+    field.toolTip = field.stringValue;
+    field.lineBreakMode = NSLineBreakByTruncatingTail;
+    if (line.heading) {
+        field.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
+    } else if (index == 1) {
+        field.alignment = NSTextAlignmentRight;
+        field.font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
+        field.selectable = YES;
+    }
+    return field;
+}
+@end
+
+@implementation Monitor {
+    NSWindow* _window;
+    NSStatusItem* _item;
+    NSPopover* _popover;
+    ReportController* _full;
+    ReportController* _compact;
+    NSTimer* _timer;
+    aum::Refresh _scan;
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification*)notification {
+    NSMenu* menu = [NSMenu new];
+    NSMenuItem* root = [NSMenuItem new];
+    [menu addItem:root];
+    root.submenu = [NSMenu new];
+    [root.submenu addItem:command(@"Show usage", @"", self, @selector(showPanel:))];
+    [root.submenu addItem:command(@"Open window", @"o", self, @selector(open:))];
+    [root.submenu addItem:command(@"Refresh", @"r", self, @selector(refresh:))];
+    [root.submenu addItem:command(@"Sources and limits", @"", self, @selector(limits:))];
+    [root.submenu addItem:NSMenuItem.separatorItem];
+    [root.submenu addItem:command(@"Quit", @"q", NSApp, @selector(terminate:))];
+    NSApp.mainMenu = menu;
+
+    _full = [ReportController new];
+    _full.owner = self;
+    _window = [NSWindow windowWithContentViewController:_full];
+    _window.title = @"Agent Usage Monitor";
+    _window.contentMinSize = NSMakeSize(600, 360);
+    _window.releasedWhenClosed = NO;
+    _window.delegate = self;
+    [_window center];
+
+    _compact = [ReportController new];
+    _compact.compact = YES;
+    _compact.owner = self;
+    _popover = [NSPopover new];
+    _popover.behavior = NSPopoverBehaviorTransient;
+    _popover.contentViewController = _compact;
+    _popover.contentSize = _compact.view.frame.size;
+
+    _item = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+    _item.button.image = [NSImage imageWithSystemSymbolName:@"chart.bar.fill" accessibilityDescription:@"Agent usage"];
+    _item.button.toolTip = @"Agent Usage Monitor";
+    _item.button.target = self;
+    _item.button.action = @selector(statusAction:);
+    [_item.button sendActionOn:NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp];
+    if (!_item.button.image || !_item.visible) {
+        if (_item) [NSStatusBar.systemStatusBar removeStatusItem:_item];
+        _item = nil;
+        [self open:nil];
+        NSAlert* alert = [NSAlert new];
+        alert.messageText = @"Menu bar icon unavailable";
+        alert.informativeText = @"Closing the window will quit the app.";
+        [alert beginSheetModalForWindow:_window completionHandler:nil];
+    }
+}
+
+- (void)statusAction:(id)sender {
+    if (NSApp.currentEvent.type == NSEventTypeRightMouseUp) {
+        NSMenu* menu = [NSMenu new];
+        [menu addItem:command(@"Show usage", @"", self, @selector(showPanel:))];
+        [menu addItem:command(@"Open window", @"", self, @selector(open:))];
+        [menu addItem:NSMenuItem.separatorItem];
+        [menu addItem:command(@"Quit", @"", NSApp, @selector(terminate:))];
+        [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, NSHeight(_item.button.bounds))
+                               inView:_item.button];
+    } else if (_popover.shown) {
+        [_popover performClose:nil];
+    } else {
+        [self showPanel:nil];
+    }
+}
+
+- (void)showPanel:(id)sender {
+    if (!_item) {
+        [self open:nil];
+        return;
+    }
+    [_popover showRelativeToRect:_item.button.bounds ofView:_item.button preferredEdge:NSRectEdgeMinY];
+    [self refresh:nil];
+}
+
+- (void)open:(id)sender {
+    [_popover performClose:nil];
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    if (@available(macOS 14.0, *)) {
+        [NSApp activate];
+    } else {
+        [NSApp activateIgnoringOtherApps:YES];
+    }
+    [_window makeKeyAndOrderFront:nil];
+    [self refresh:nil];
+}
+
+- (BOOL)applicationShouldHandleReopen:(NSApplication*)app hasVisibleWindows:(BOOL)flag {
+    [self open:nil];
+    return NO;
+}
+
+- (BOOL)windowShouldClose:(NSWindow*)sender {
+    if (_item && _item.visible) {
+        [sender orderOut:nil];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+    } else {
+        [NSApp terminate:nil];
+    }
+    return NO;
+}
+
+- (void)refresh:(id)sender {
+    if (_timer) return;
+    if (!_scan.start()) {
+        _full.summary.stringValue = _compact.summary.stringValue = @"Unable to start reading local data.";
+        return;
+    }
+    _full.refreshButton.enabled = _compact.refreshButton.enabled = NO;
+    _full.summary.stringValue = _compact.summary.stringValue = @"Reading local data…";
+    _timer = [NSTimer scheduledTimerWithTimeInterval:0.06 target:self selector:@selector(poll:)
+                                            userInfo:nil repeats:YES];
+}
+
+- (void)poll:(NSTimer*)timer {
+    if (auto result = _scan.poll()) {
+        [timer invalidate];
+        _timer = nil;
+        [_full displayReport:*result];
+        [_compact displayReport:*result];
+    }
+}
+
+- (void)limits:(id)sender {
+    NSAlert* alert = [NSAlert new];
+    alert.messageText = @"Sources and limits";
+    alert.informativeText = [NSString stringWithUTF8String:aum::limits];
+    [alert beginSheetModalForWindow:_window completionHandler:nil];
+}
+
+- (void)applicationWillTerminate:(NSNotification*)notification {
+    [_timer invalidate];
+    if (_item) [NSStatusBar.systemStatusBar removeStatusItem:_item];
+}
+@end
+
+int main() {
+    @autoreleasepool {
+        NSApplication* app = NSApplication.sharedApplication;
+        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        __attribute__((objc_precise_lifetime)) Monitor* monitor = [Monitor new];
+        app.delegate = monitor;
+        [app run];
+    }
+    return 0;
+}

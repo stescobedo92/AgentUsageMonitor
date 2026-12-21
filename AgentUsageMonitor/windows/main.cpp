@@ -1,0 +1,309 @@
+#include "list.h"
+#include "resource.h"
+#include "tray.h"
+#ifdef AUM_WINUI
+#include "winui.h"
+#endif
+
+#include <commctrl.h>
+
+namespace {
+using namespace aum;
+constexpr UINT_PTR refreshTimer = 1;
+constexpr UINT rescale = WM_APP + 2;
+
+class Monitor {
+public:
+    ~Monitor() {
+        if (titleFont_) {
+            DeleteObject(titleFont_);
+        }
+    }
+
+    int run(HINSTANCE instance) {
+        if (!CreateDialogParamW(instance, MAKEINTRESOURCEW(IDD_MONITOR), nullptr, procedure,
+                                reinterpret_cast<LPARAM>(this))) {
+            return 1;
+        }
+        MSG message{};
+        int status;
+        while ((status = GetMessageW(&message, nullptr, 0, 0)) > 0) {
+            if ((widget_ && IsDialogMessageW(widget_, &message)) || IsDialogMessageW(window_, &message)) {
+                continue;
+            }
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+        return status < 0 || failed_ ? 1 : 0;
+    }
+
+    static INT_PTR CALLBACK procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
+        auto* self = reinterpret_cast<Monitor*>(GetWindowLongPtrW(window, DWLP_USER));
+        if (message == WM_INITDIALOG) {
+            self = reinterpret_cast<Monitor*>(l);
+            SetWindowLongPtrW(window, DWLP_USER, l);
+            self->window_ = window;
+        }
+        if (!self) {
+            return FALSE;
+        }
+        try {
+            return self->handle(message, w, l);
+        } catch (...) {
+            self->failed_ = true;
+            DestroyWindow(window);
+            return TRUE;
+        }
+    }
+
+private:
+    HWND window_{};
+    HWND list_{};
+    HWND widget_{};
+    bool failed_ = false;
+    HFONT titleFont_{};
+    Tray tray_;
+    Refresh refresh_;
+
+    void layout() const {
+        RECT client{};
+        GetClientRect(window_, &client);
+        RECT units{0, 0, 4, 8};
+        MapDialogRect(window_, &units);
+        const auto x = [&](int value) { return MulDiv(value, units.right, 4); };
+        const auto y = [&](int value) { return MulDiv(value, units.bottom, 8); };
+        const auto move = [&](int id, int left, int top, int width, int height) {
+            MoveWindow(GetDlgItem(window_, id), left, top, width, height, TRUE);
+        };
+        const int width = client.right;
+        const int height = client.bottom;
+        move(IDC_TITLE, x(12), y(8), width - x(207), y(22));
+        move(IDC_LIMITS, width - x(184), y(11), x(92), y(18));
+        move(IDC_REFRESH, width - x(86), y(11), x(74), y(18));
+        move(IDC_SUMMARY, x(12), y(33), width - x(24), y(14));
+        move(IDC_REPORT, x(12), y(50), width - x(24), height - y(83));
+        move(IDC_TRAY, x(12), height - y(22), width - x(96), y(17));
+        move(IDC_EXIT, width - x(74), height - y(26), x(62), y(18));
+        sizeColumns(list_);
+    }
+
+    void scaleTitle() {
+        LOGFONTW font{};
+        const auto system = reinterpret_cast<HFONT>(SendMessageW(window_, WM_GETFONT, 0, 0));
+        if (!GetObjectW(system, sizeof(font), &font)) {
+            return;
+        }
+        font.lfHeight = MulDiv(font.lfHeight, 16, 9);
+        font.lfWeight = FW_SEMIBOLD;
+        if (auto next = CreateFontIndirectW(&font)) {
+            SendDlgItemMessageW(window_, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+            if (widget_) {
+                SendDlgItemMessageW(widget_, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+            }
+            if (titleFont_) {
+                DeleteObject(titleFont_);
+            }
+            titleFont_ = next;
+        }
+    }
+
+    static INT_PTR CALLBACK widgetProcedure(HWND widget, UINT message, WPARAM w, LPARAM l) {
+        if (message == WM_INITDIALOG) {
+            SetWindowLongPtrW(widget, DWLP_USER, l);
+            setupList(GetDlgItem(widget, IDC_REPORT));
+            return TRUE;
+        }
+        HWND owner = reinterpret_cast<HWND>(GetWindowLongPtrW(widget, DWLP_USER));
+        if (!owner) {
+            return FALSE;
+        }
+        if ((message == WM_ACTIVATE && LOWORD(w) == WA_INACTIVE) || message == WM_CLOSE ||
+            (message == WM_COMMAND && LOWORD(w) == IDCANCEL)) {
+            ShowWindow(widget, SW_HIDE);
+            return TRUE;
+        }
+        if (message == WM_COMMAND) {
+            PostMessageW(owner, WM_COMMAND, w, l);
+            return TRUE;
+        }
+        if (message == WM_SIZE) {
+            sizeColumns(GetDlgItem(widget, IDC_REPORT));
+        }
+        return FALSE;
+    }
+
+    void display(const Report& report) const {
+        const auto ok = displayList(list_, report, false);
+        SetDlgItemTextW(window_, IDC_SUMMARY, ok ? wide(report.summary).c_str() : L"Unable to display metrics.");
+        if (widget_) {
+            const auto shown = displayList(GetDlgItem(widget_, IDC_REPORT), report, true);
+            const auto* heading = report.sections.empty() ? L"No local data" : L"Cumulative usage";
+            SetDlgItemTextW(widget_, IDC_TITLE, shown ? heading : L"Unable to display data");
+        }
+    }
+
+    void enableRefresh(bool enabled) const {
+        EnableWindow(GetDlgItem(window_, IDC_REFRESH), enabled);
+        if (widget_) {
+            EnableWindow(GetDlgItem(widget_, IDC_REFRESH), enabled);
+        }
+    }
+
+    void refresh() {
+        const auto button = GetDlgItem(window_, IDC_REFRESH);
+        if (!IsWindowEnabled(button)) {
+            return;
+        }
+        if (!SetTimer(window_, refreshTimer, 60, nullptr) || !refresh_.start()) {
+            KillTimer(window_, refreshTimer);
+            SetDlgItemTextW(window_, IDC_SUMMARY, L"Unable to start reading local data.");
+            return;
+        }
+        SetDlgItemTextW(window_, IDC_SUMMARY, L"Reading local data…");
+        if (widget_) {
+            SetDlgItemTextW(widget_, IDC_TITLE, L"Refreshing…");
+        }
+        enableRefresh(false);
+    }
+
+    void attachTray() {
+        tray_.attach(window_);
+        SetDlgItemTextW(window_, IDC_TRAY, tray_.available()
+            ? L"Closing this window keeps the monitor in the notification area."
+            : L"System tray unavailable. Closing the window exits the app.");
+    }
+
+    void open() {
+        if (widget_) {
+            ShowWindow(widget_, SW_HIDE);
+        }
+        if (IsIconic(window_)) {
+            ShowWindow(window_, SW_RESTORE);
+        }
+        SetWindowPos(window_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        SetForegroundWindow(window_);
+        refresh();
+    }
+
+    INT_PTR handle(UINT message, WPARAM w, LPARAM l) {
+        if (tray_.recreated && message == tray_.recreated) {
+            attachTray();
+            if (!tray_.available()) {
+                open();
+            }
+            return TRUE;
+        }
+        switch (message) {
+        case WM_INITDIALOG:
+#ifdef AUM_WINUI
+            SetWindowTextW(window_, L"Agent Usage Monitor · Win32 (WinUI 3 unavailable)");
+#endif
+            list_ = GetDlgItem(window_, IDC_REPORT);
+            setupList(list_);
+            scaleTitle();
+            layout();
+            attachTray();
+            widget_ = CreateDialogParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_WIDGET),
+                                         window_, widgetProcedure, reinterpret_cast<LPARAM>(window_));
+            if (widget_) {
+                SendDlgItemMessageW(widget_, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(titleFont_), TRUE);
+            }
+            if (!tray_.available()) {
+                PostMessageW(window_, WM_COMMAND, IDC_OPEN, 0);
+            }
+            refresh();
+            return TRUE;
+        case WM_SIZE:
+            if (w != SIZE_MINIMIZED && list_) {
+                layout();
+            }
+            return TRUE;
+        case WM_DPICHANGED:
+            PostMessageW(window_, rescale, 0, 0);
+            return FALSE; // Let the per-monitor-aware dialog manager scale first.
+        case rescale:
+            scaleTitle();
+            layout();
+            return TRUE;
+        case WM_GETMINMAXINFO: {
+            RECT minimum{0, 0, 410, 230};
+            MapDialogRect(window_, &minimum);
+            AdjustWindowRectExForDpi(&minimum, static_cast<DWORD>(GetWindowLongPtrW(window_, GWL_STYLE)),
+                                     FALSE, 0, GetDpiForWindow(window_));
+            reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize =
+                {minimum.right - minimum.left, minimum.bottom - minimum.top};
+            return TRUE;
+        }
+        case WM_TIMER:
+            if (w == refreshTimer) {
+                if (auto report = refresh_.poll()) {
+                    KillTimer(window_, refreshTimer);
+                    display(*report);
+                    enableRefresh(true);
+                }
+                return TRUE;
+            }
+            break;
+        case Tray::notification:
+            switch (tray_.handle(w, l)) {
+            case Action::widget:
+                if (widget_) {
+                    tray_.showWidget(widget_);
+                    refresh();
+                } else {
+                    open();
+                }
+                break;
+            case Action::open: open(); break;
+            case Action::quit: DestroyWindow(window_); break;
+            case Action::none: break;
+            }
+            return TRUE;
+        case WM_COMMAND:
+            switch (LOWORD(w)) {
+            case IDC_OPEN: open(); return TRUE;
+            case IDC_REFRESH: refresh(); return TRUE;
+            case IDC_LIMITS:
+                TaskDialog(window_, nullptr, L"Agent Usage Monitor", L"Sources and limits",
+                           wide(limits).c_str(), TDCBF_OK_BUTTON, TD_INFORMATION_ICON, nullptr);
+                return TRUE;
+            case IDC_EXIT: DestroyWindow(window_); return TRUE;
+            case IDCANCEL: SendMessageW(window_, WM_CLOSE, 0, 0); return TRUE;
+            }
+            break;
+        case WM_CLOSE:
+            if (tray_.available()) {
+                ShowWindow(window_, SW_HIDE);
+            } else {
+                DestroyWindow(window_);
+            }
+            return TRUE;
+        case WM_DESTROY:
+            KillTimer(window_, refreshTimer);
+            tray_.detach();
+            PostQuitMessage(0);
+            break;
+        }
+        return FALSE;
+    }
+};
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)) {
+        MessageBoxW(nullptr, L"Unable to restrict DLL search paths.", L"Agent Usage Monitor", MB_ICONERROR);
+        return 1;
+    }
+#ifdef AUM_WINUI
+    if (runWinUI()) {
+        return 0;
+    }
+#endif
+    INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES};
+    Monitor monitor;
+    if (!InitCommonControlsEx(&controls) || monitor.run(instance) != 0) {
+        MessageBoxW(nullptr, L"Unable to open the window.", L"Agent Usage Monitor", MB_ICONERROR);
+        return 1;
+    }
+    return 0;
+}

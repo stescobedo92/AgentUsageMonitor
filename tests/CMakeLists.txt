@@ -1,0 +1,12 @@
+find_package(GTest CONFIG REQUIRED)
+add_executable(usage_tests detection_test.cpp usage_test.cpp sqlite_test.cpp)
+aum_defaults(usage_tests)
+target_link_libraries(usage_tests PRIVATE usage_core GTest::gtest_main unofficial::sqlite3::sqlite3)
+if(WIN32 AND AUM_BUILD_GUI)
+    target_sources(usage_tests PRIVATE windows_test.cpp
+        ../AgentUsageMonitor/windows/list.cpp ../AgentUsageMonitor/windows/app.manifest)
+    target_compile_definitions(usage_tests PRIVATE _WIN32_WINNT=0x0A00 UNICODE _UNICODE)
+    target_link_libraries(usage_tests PRIVATE comctl32 uxtheme user32)
+endif()
+include(GoogleTest)
+gtest_discover_tests(usage_tests)

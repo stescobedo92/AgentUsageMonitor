@@ -1,0 +1,41 @@
+# Only declared runtime files belong in the binary archives.
+install(TARGETS AgentUsageMonitor BUNDLE DESTINATION . RUNTIME DESTINATION .)
+install(FILES "${PROJECT_SOURCE_DIR}/docs/USAGE.md" DESTINATION .)
+
+if(WIN32)
+    set(CPACK_GENERATOR ZIP)
+    set(platform windows)
+    if(TARGET unofficial::sqlite3::sqlite3)
+        get_target_property(sqlite_type unofficial::sqlite3::sqlite3 TYPE)
+        if(sqlite_type STREQUAL "SHARED_LIBRARY")
+            install(FILES "$<TARGET_FILE:unofficial::sqlite3::sqlite3>" DESTINATION .)
+        endif()
+    endif()
+elseif(APPLE)
+    set(CPACK_GENERATOR ZIP)
+    set(platform macos)
+else()
+    set(CPACK_GENERATOR TGZ)
+    set(platform linux)
+endif()
+
+if(VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
+    foreach(port IN ITEMS nlohmann-json sqlite3)
+        install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/${port}/copyright"
+            DESTINATION notices RENAME "${port}.txt")
+    endforeach()
+endif()
+
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" processor)
+if(processor MATCHES "^(amd64|x86_64)$")
+    set(processor x64)
+elseif(processor STREQUAL "aarch64")
+    set(processor arm64)
+endif()
+
+set(CPACK_PACKAGE_FILE_NAME "${PROJECT_NAME}-${PROJECT_VERSION}-${platform}-${processor}")
+set(CPACK_PACKAGE_CHECKSUM SHA256)
+set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}/packages")
+# A source package must never sweep the working directory.
+set(CPACK_SOURCE_IGNORE_FILES ".*")
+include(CPack)
