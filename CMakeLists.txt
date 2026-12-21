@@ -17,7 +17,7 @@ if(NOT DEFINED CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{CMAKE_TOOLCHAIN_FILE})
     endif()
 endif()
 
-project(AgentUsageMonitor VERSION 1.0.0 LANGUAGES CXX)
+project(AgentUsageMonitor VERSION 1.0.1 LANGUAGES CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(CTest)
 find_package(unofficial-sqlite3 CONFIG QUIET)
