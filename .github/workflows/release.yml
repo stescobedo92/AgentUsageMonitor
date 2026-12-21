@@ -102,10 +102,16 @@ jobs:
 
       - name: Verify the macOS executable architecture
         if: runner.os == 'macOS'
+        shell: bash
         run: |
-          arch=arm64
-          if [[ "$PLATFORM" == macos-x64 ]]; then arch=x86_64; fi
-          lipo -verify_arch "$arch" "$BUILD_DIR/AgentUsageMonitor/AgentUsageMonitor.app/Contents/MacOS/AgentUsageMonitor"
+          case "$PLATFORM" in
+            macos-arm64) arch=arm64 ;;
+            macos-x64) arch=x86_64 ;;
+            *) echo "Unexpected macOS target: $PLATFORM" >&2; exit 1 ;;
+          esac
+          app="$BUILD_DIR/AgentUsageMonitor/AgentUsageMonitor.app/Contents/MacOS/AgentUsageMonitor"
+          # lipo treats every argument after -verify_arch as an architecture.
+          lipo "$app" -verify_arch "$arch"
 
       - name: Exercise the GTK window and tray protocol
         if: runner.os == 'Linux'

@@ -28,6 +28,39 @@ gh() {
 """
 
 
+class MacArchitecture(unittest.TestCase):
+    def setUp(self):
+        workflow = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+        steps = workflow["jobs"]["build"]["steps"]
+        step = next(s for s in steps if s["name"] == "Verify the macOS executable architecture")
+        self.assertEqual(step["if"], "runner.os == 'macOS'")
+        self.script = step["run"]
+
+    def check_arch(self, platform, status=0):
+        # Record the actual argument boundaries, including spaces in the build path.
+        stub = r"""lipo() { printf '%s\n' "$@"; return "$LIPO_STATUS"; }"""
+        env = {"PATH": "/nonexistent", "PLATFORM": platform, "BUILD_DIR": "build dir",
+               "LIPO_STATUS": str(status)}
+        return subprocess.run(["/bin/bash", "--noprofile", "--norc", "-e", "-o", "pipefail",
+                               "-c", stub + "\n" + self.script], env=env, capture_output=True, text=True)
+
+    def test_binary_precedes_architectures(self):
+        binary = "build dir/AgentUsageMonitor/AgentUsageMonitor.app/Contents/MacOS/AgentUsageMonitor"
+        for platform, arch in (("macos-arm64", "arm64"), ("macos-x64", "x86_64")):
+            with self.subTest(platform=platform):
+                result = self.check_arch(platform)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), [binary, "-verify_arch", arch])
+
+    def test_lipo_failure_stops_the_build(self):
+        self.assertNotEqual(self.check_arch("macos-arm64", status=1).returncode, 0)
+
+    def test_unknown_platform_never_calls_lipo(self):
+        result = self.check_arch("macos-unknown")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+
+
 class Publication(unittest.TestCase):
     def setUp(self):
         workflow = yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
