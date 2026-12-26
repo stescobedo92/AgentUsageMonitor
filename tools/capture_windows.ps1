@@ -130,6 +130,7 @@ try {
             }
         }
         $open = Get-Elements $panel | Where-Object { $_.Current.AutomationId -eq 'Open' } | Select-Object -First 1
+        if (!$open) { throw 'The panel closed during the capture. It hides when another window takes focus. Try again.' }
         $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     } else {
         # IDC_OPEN is the documented command of the dialog-based interface.
