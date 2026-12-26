@@ -43,7 +43,7 @@ elseif(APPLE)
     enable_language(OBJCXX)
     add_executable(AgentUsageMonitor MACOSX_BUNDLE ui/macos/main.mm)
     set_target_properties(AgentUsageMonitor PROPERTIES
-        OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON
+        OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON
         MACOSX_BUNDLE_GUI_IDENTIFIER org.agentusagemonitor.desktop
         MACOSX_BUNDLE_BUNDLE_NAME "Agent Usage Monitor"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")

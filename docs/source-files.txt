@@ -99,6 +99,7 @@ tools/capture_linux.py
 tools/capture_windows.ps1
 tools/check_layers.py
 tools/measure_app.py
+tools/probe_cxx23.py
 tools/review_sources.py
 tools/synthetic_profile.py
 tools/verify_package.py

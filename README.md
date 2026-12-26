@@ -1,6 +1,6 @@
 # <img src="docs/images/agent-usage-monitor.png" width="32" height="32" alt=""> Agent Usage Monitor
 
-Check cumulative AI agent usage from your system tray or menu bar. This C++20 desktop app reads local counters for Codex, Claude Code and OpenCode. It keeps token categories separate and marks missing measurements as unavailable.
+Check cumulative AI agent usage from your system tray or menu bar. This C++23 desktop app reads local counters for Codex, Claude Code and OpenCode. It keeps token categories separate and marks missing measurements as unavailable.
 
 [Run the app](#run-the-app) · [Screenshots](#screenshots) · [Data sources](#what-the-numbers-mean) · [Build from source](#build-and-run) · [Security](SECURITY.md)
 
@@ -77,7 +77,7 @@ Discovery uses file metadata and never executes agent programs. A same-named shi
 
 Run the following commands from the project root. The last command in each example starts the app. For packaging, see the [release workflow](.github/workflows/release.yml), [publication checks](docs/RELEASES.md#publication-gates) and [source inventory](docs/source-files.txt).
 
-Use CMake 3.24 or newer, Ninja, Git, a C++20 compiler and an existing vcpkg installation. The pinned [manifest](vcpkg.json) resolves SQLite, nlohmann/json and Google Test into the build tree. Dependency downloads may require network access at build time. Use a new build directory when switching toolchains. No system-wide vcpkg integration is required.
+Use CMake 3.24 or newer, Ninja, Git, a C++23 compiler and an existing vcpkg installation. The pinned [manifest](vcpkg.json) resolves SQLite, nlohmann/json and Google Test into the build tree. Dependency downloads may require network access at build time. Use a new build directory when switching toolchains. No system-wide vcpkg integration is required.
 
 ### Windows x64
 
@@ -95,7 +95,7 @@ The unpackaged WinUI build uses [dynamic runtime initialization](https://learn.m
 
 ### Linux
 
-Use a recent GCC or Clang with C++20 support. GTK 4.6 or newer with development headers, GLib/GIO and pkg-config are system dependencies. The preset uses the native architecture.
+Use GCC 14 or newer, or Clang 19 or newer with the GCC 14 library. On Ubuntu 24.04 install `g++-14` and set `CXX=g++-14`. GTK 4.6 or newer with development headers, GLib/GIO and pkg-config are system dependencies. The preset uses the native architecture.
 
 ```sh
 export VCPKG_ROOT=/absolute/path/to/vcpkg

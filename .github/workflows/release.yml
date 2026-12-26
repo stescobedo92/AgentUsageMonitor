@@ -27,6 +27,8 @@ jobs:
           - platform: linux-x64
             runner: ubuntu-24.04
             preset: linux-release
+            # The default g++ 13 lacks parts of C++23.
+            compiler: g++-14
           - platform: macos-arm64
             runner: macos-15
             preset: macos-release
@@ -39,6 +41,7 @@ jobs:
       VCPKG_ROOT: ${{ github.workspace }}/out/vcpkg
       PRESET: ${{ matrix.preset }}
       PLATFORM: ${{ matrix.platform }}
+      COMPILER: ${{ matrix.compiler }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +67,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config ninja-build \
+          sudo apt-get install -y --no-install-recommends g++-14 libgtk-4-dev pkg-config ninja-build \
             dbus-daemon xvfb xauth xdotool python3-dbus python3-gi python3-yaml
 
       - name: Test release gates offline
@@ -91,8 +94,15 @@ jobs:
             Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
             Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           }
+          if ($env:COMPILER) { $env:CXX = $env:COMPILER }
+          if ($IsWindows) {
+            python tools/probe_cxx23.py cl /std:c++latest /EHsc /permissive- /Zc:__cplusplus /nologo
+          } else {
+            python3 tools/probe_cxx23.py ($env:CXX ? $env:CXX : 'c++') -std=c++23
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:VCPKG_ROOT = (Resolve-Path out/vcpkg).Path
-          cmake --preset $env:PRESET "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DBUILD_TESTING=ON -DAUM_BUILD_GUI=ON
+          cmake --preset $env:PRESET "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DBUILD_TESTING=ON -DAUM_BUILD_GUI=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build $env:BUILD_DIR --config Release --parallel 3
 
