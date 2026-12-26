@@ -37,3 +37,35 @@ One entry per phase of the 2.0 redesign. Work happens on the local branch `redes
 - The repository has no license file. The owner must choose one before other people can reuse the code.
 
 **Limits.** No Mac is available locally. macOS pictures are pending.
+
+**Commits.** `22a3476` test: add synthetic profiles and window capture tools. `2235e9d` docs: record upstream facts, fusion matrix and threat model.
+
+## Phase 1: Baseline
+
+**Goal.** Record how 1.0.1 behaves so that later claims can be checked.
+
+**Done**
+
+- Built and tested the unmodified code on Windows (WinUI and common controls) and Linux. Results and measurements are in the [baseline](analysis/baseline.md).
+- Added a benchmark target, off by default, and a script that measures startup, idle CPU and memory of a running build.
+- Completed the pictures with partial data, the last cards of the panel and the tray icon.
+
+**Findings**
+
+| Finding | Consequence |
+| --- | --- |
+| Reading the Claude Code cache takes quadratic time in the number of models | Replace the callback parser in phase 5 |
+| Each refresh reads every source again and nothing refreshes by itself | Change detection and file events in phase 5 |
+| Agent detection takes about 0.5 ms per PATH directory on Windows | Cache by directory in phase 5 |
+| The app uses no CPU at rest | Live features must stay close to zero |
+
+**Files.** `benchmarks/`, `tools/measure_app.py`, capture tools, one optional vcpkg feature and one CMake option. No product source changed.
+
+**Security review**
+
+- Address, undefined behavior and thread sanitizers report nothing in the existing tests.
+- The binaries keep their hardening flags and import no function that starts a process or opens a connection. The first version of this check could not match any name. It was repeated with a positive control.
+- The benchmark and the measuring script use new temporary directories and invented data.
+- The new dependency, Google Benchmark, comes from the pinned vcpkg baseline and is not part of any package.
+
+**Limits.** The keyboard test and macOS were not run locally. A cold file cache was not measured.

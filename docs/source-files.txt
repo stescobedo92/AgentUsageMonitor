@@ -46,6 +46,7 @@ docs/ICONS.md
 docs/REDESIGN-LOG.md
 docs/RELEASES.md
 docs/USAGE.md
+docs/analysis/baseline.md
 docs/analysis/fusion-matrix.md
 docs/analysis/threat-model.md
 docs/analysis/upstream-facts.md
@@ -56,14 +57,19 @@ docs/images/windows-panel.png
 docs/images/windows-window.png
 docs/reviewed-images.txt
 docs/screenshots/baseline/classic-full-window.png
+docs/screenshots/baseline/classic-partial-window.png
 docs/screenshots/baseline/classic-unavailable-window.png
 docs/screenshots/baseline/gtk-full-panel.png
 docs/screenshots/baseline/gtk-full-window.png
+docs/screenshots/baseline/gtk-partial-window.png
 docs/screenshots/baseline/gtk-unavailable-window.png
+docs/screenshots/baseline/tray-icon.png
 docs/screenshots/baseline/winui-empty-window.png
 docs/screenshots/baseline/winui-full-panel-collapsed.png
+docs/screenshots/baseline/winui-full-panel-expanded-end.png
 docs/screenshots/baseline/winui-full-panel-expanded.png
 docs/screenshots/baseline/winui-full-window.png
+docs/screenshots/baseline/winui-partial-window.png
 docs/screenshots/baseline/winui-unavailable-window.png
 docs/source-files.txt
 tests/CMakeLists.txt

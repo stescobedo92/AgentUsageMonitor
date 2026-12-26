@@ -5,8 +5,10 @@ Every picture shows a running build with invented counters. A feature without a 
 | Feature | Pictures | Automated tests | Platforms captured |
 | --- | --- | --- | --- |
 | Interface of 1.0.1, before the redesign: report window | [WinUI](screenshots/baseline/winui-full-window.png), [common controls](screenshots/baseline/classic-full-window.png), [GTK](screenshots/baseline/gtk-full-window.png) | `tests/windows_desktop.ps1`, `tests/linux_desktop.py` | Windows, Linux |
-| Interface of 1.0.1: compact panel | [WinUI collapsed](screenshots/baseline/winui-full-panel-collapsed.png), [WinUI expanded](screenshots/baseline/winui-full-panel-expanded.png), [GTK](screenshots/baseline/gtk-full-panel.png) | Same as above | Windows, Linux |
+| Interface of 1.0.1: compact panel | [WinUI collapsed](screenshots/baseline/winui-full-panel-collapsed.png), [WinUI expanded](screenshots/baseline/winui-full-panel-expanded.png), [WinUI last cards](screenshots/baseline/winui-full-panel-expanded-end.png), [GTK](screenshots/baseline/gtk-full-panel.png) | Same as above | Windows, Linux |
 | Interface of 1.0.1: unavailable sources | [WinUI](screenshots/baseline/winui-unavailable-window.png), [common controls](screenshots/baseline/classic-unavailable-window.png), [GTK](screenshots/baseline/gtk-unavailable-window.png) | `tests/usage_test.cpp`, `tests/sqlite_test.cpp` | Windows, Linux |
+| Interface of 1.0.1: partial totals and data without a command | [WinUI](screenshots/baseline/winui-partial-window.png), [common controls](screenshots/baseline/classic-partial-window.png), [GTK](screenshots/baseline/gtk-partial-window.png) | `tests/usage_test.cpp`, `tests/detection_test.cpp` | Windows, Linux |
+| Interface of 1.0.1: tray icon | [Icon pixels](screenshots/baseline/tray-icon.png) | `tests/linux_desktop.py` | Linux. See [baseline](analysis/baseline.md#pictures) for Windows. |
 | Interface of 1.0.1: no agents found | [WinUI](screenshots/baseline/winui-empty-window.png) | `tests/detection_test.cpp` | Windows |
 
 ## macOS status
