@@ -47,6 +47,7 @@ docs/images/linux-panel.png
 docs/images/linux-window.png
 docs/images/windows-panel.png
 docs/images/windows-window.png
+docs/reviewed-images.txt
 docs/source-files.txt
 tests/CMakeLists.txt
 tests/detection_test.cpp
@@ -55,10 +56,14 @@ tests/icons_test.py
 tests/linux_desktop.py
 tests/package_test.py
 tests/release_workflow.py
+tests/review_test.py
 tests/sqlite_test.cpp
 tests/usage_test.cpp
 tests/windows_desktop.ps1
 tests/windows_test.cpp
+tools/capture_linux.py
+tools/capture_windows.ps1
 tools/review_sources.py
+tools/synthetic_profile.py
 tools/verify_package.py
 vcpkg.json

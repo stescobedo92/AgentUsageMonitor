@@ -91,6 +91,6 @@ python3 tools/review_sources.py --hashes
 actionlint .github/workflows/release.yml
 ```
 
-Use `python` on Windows. The source review compares the inventory to files outside designated local directories. It rejects links, unexpected file types, modified images and common secret patterns in UTF-8 text. Inspect the pixels and metadata of any new capture before updating the SHA-256 values in `tools/review_sources.py`. Save local checksums under `out/`.
+Use `python` on Windows. The source review compares the inventory to files outside designated local directories. It rejects links, unexpected file types, modified images and common secret patterns in UTF-8 text. Inspect the pixels and metadata of any new capture before updating the SHA-256 values in `docs/reviewed-images.txt`. Save local checksums under `out/`.
 
 Exclude IDE state, builds, scratch scripts, test logs, generated projections, dependency trees, archives, user CMake presets, local agent directories, credentials, transcripts, cache JSON and SQLite databases including their sidecars. [Ignore rules](../.gitignore) are a second precaution. Keep credentials and real samples outside the project even when ignored. Use an explicit file list for a future upload and inspect staged changes. The inventory checker is a local aid with limited pattern coverage. It cannot establish that a file contains no confidential information.
