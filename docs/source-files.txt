@@ -44,11 +44,17 @@ SECURITY.md
 benchmarks/CMakeLists.txt
 benchmarks/usage_benchmark.cpp
 cmake/Packaging.cmake
+docs/ARCHITECTURE.md
 docs/EVIDENCE.md
 docs/ICONS.md
 docs/REDESIGN-LOG.md
 docs/RELEASES.md
 docs/USAGE.md
+docs/adr/0001-layers.md
+docs/adr/0002-separate-command.md
+docs/adr/0003-honest-deltas.md
+docs/adr/0004-process-identity.md
+docs/adr/0005-hook-input.md
 docs/analysis/baseline.md
 docs/analysis/fusion-matrix.md
 docs/analysis/threat-model.md

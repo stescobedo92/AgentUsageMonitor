@@ -69,3 +69,50 @@ One entry per phase of the 2.0 redesign. Work happens on the local branch `redes
 - The new dependency, Google Benchmark, comes from the pinned vcpkg baseline and is not part of any package.
 
 **Limits.** The keyboard test and macOS were not run locally. A cold file cache was not measured.
+
+**Commits.** `f5df687` test: add latency benchmarks and an application measuring script. `b16ce0a` docs: record the 1.0.1 baseline.
+
+## Phase 2: Architecture
+
+**Goal.** Give the new parts a place and stop them from depending on each other.
+
+**Done**
+
+- Moved every source file into a layer and separated core types from file readers.
+- Added typed agents and events, with stable keys for commands and storage.
+- Added `tools/check_layers.py` with tests. It checks include direction and forbidden calls.
+- Wrote the [architecture](ARCHITECTURE.md) and five decision records.
+
+**Decisions**
+
+| Decision | Record |
+| --- | --- |
+| One library, layers checked by a tool | [ADR 1](adr/0001-layers.md) |
+| Separate `aum` console program | [ADR 2](adr/0002-separate-command.md) |
+| Three honest results for token deltas | [ADR 3](adr/0003-honest-deltas.md) |
+| No command lines for process identity | [ADR 4](adr/0004-process-identity.md) |
+| The hook for a submitted prompt never opens its input | [ADR 5](adr/0005-hook-input.md) |
+
+**Tests**
+
+| Check | Result |
+| --- | --- |
+| Windows, WinUI and common controls | 35 of 35 each, WinUI desktop test passed |
+| Linux g++ 13 and clang 18 | 33 of 33 each, GTK desktop test passed |
+| Address, undefined behavior and thread sanitizers | 33 of 33, no report |
+| Python | 22 of 22 |
+| cppcheck | 7 style notes, no error or warning |
+| Packages | Windows and Linux verified |
+
+**Complexity.** Agent and event lookups are O(1) over fixed lists. No other cost changed.
+
+**Security review**
+
+- The checker found no forbidden call in the current source. Thirteen seeded calls are all detected.
+- cppcheck could not parse a lambda in `static_assert` and skipped every file that included it. The check is now a plain function, so no file is skipped.
+
+**Pictures.** No visible change was intended. New GTK pictures were compared with the baseline: the panel has no differing pixel and the windows differ only in the clock.
+
+**Metrics.** WinUI executable 1,475,072 bytes, unchanged. Common controls 1,361,920 bytes, 512 fewer. GTK 295,216 bytes, 56 more.
+
+**Limits.** The macOS source changed only its include paths and was not compiled.

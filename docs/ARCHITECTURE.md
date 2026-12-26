@@ -1,0 +1,56 @@
+# Architecture
+
+Two programs share one library. The desktop app shows the state. The `aum` command receives events from agent hooks. Parts marked *planned* arrive in the phase given in the [redesign log](REDESIGN-LOG.md).
+
+```mermaid
+flowchart TD
+    subgraph programs [Programs]
+        ui["ui: desktop app per platform"]
+        cli["cli: aum command (planned, phase 7)"]
+    end
+    subgraph services [Services]
+        collectors["collectors: local counters"]
+        process["process: running agents (planned, phase 6)"]
+        hooks["hooks: payloads and installer (planned, phase 7)"]
+        ipc["ipc: private channel (planned, phase 7)"]
+        notify["notify: native alerts (planned, phase 8)"]
+        history["history: events and budgets (planned, phase 9)"]
+    end
+    platform["platform: safe files and system handles"]
+    core["core: types without input or output"]
+    ui --> services
+    cli --> services
+    services --> platform
+    platform --> core
+```
+
+## Rules
+
+- Dependencies point downward. Services do not include each other. A program connects them.
+- `core` has no input or output. Files are opened only through `platform`.
+- Interface code never parses files. Readers know nothing about notifications.
+- Agents, events, metrics and results cross layers as types, not text.
+- No layer starts a program, uses a shell or reads another process's command line, environment, windows or memory.
+
+`tools/check_layers.py` checks the include direction and these calls in every Python test run. See [ADR 1](adr/0001-layers.md).
+
+## Error policy
+
+| Situation | Handling |
+| --- | --- |
+| Expected: missing, locked, unsafe or malformed data | A typed result that the interface can explain |
+| Out of memory or a broken system call | An exception, caught at a thread, callback or program boundary |
+
+Each public function states its error policy, cost and thread safety in its header.
+
+## Threads
+
+The interface thread never reads files. `Refresh` runs one report at a time on a worker and passes a finished value back. Workers share no mutable state with the interface.
+
+## Decisions
+
+1. [Layers inside one library](adr/0001-layers.md)
+2. [A separate console program for hooks](adr/0002-separate-command.md)
+3. [Token deltas state what was measured](adr/0003-honest-deltas.md)
+4. [Identify processes without command lines](adr/0004-process-identity.md)
+5. [What a hook may read](adr/0005-hook-input.md)
