@@ -10,11 +10,12 @@ from pathlib import Path
 import sqlite3
 import sys
 
+SCENARIOS = ("full", "partial", "unavailable", "empty")
 AGENTS = ("codex", "claude", "opencode", "gemini", "copilot", "aider")
 OPENCODE = "tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write"
 
 
-def write_claude(root, sessions=42, scale=1):
+def write_claude(root, sessions=42, scale=1, partial=False):
     models = {
         "sample-large": {"inputTokens": 1204330 * scale, "outputTokens": 318450 * scale,
                          "cacheReadInputTokens": 9120400 * scale, "cacheCreationInputTokens": 742100 * scale,
@@ -22,6 +23,9 @@ def write_claude(root, sessions=42, scale=1):
         "sample-small": {"inputTokens": 88210, "outputTokens": 20975, "cacheReadInputTokens": 401200,
                          "cacheCreationInputTokens": 51300, "webSearchRequests": 0},
     }
+    if partial:
+        # A category missing from one model must not be shown as a total.
+        del models["sample-small"]["outputTokens"]
     document = {"version": 2, "lastComputedDate": "2026-01-15", "modelUsage": models,
                 "totalSessions": sessions, "totalMessages": 1873}
     (root / "stats-cache.json").write_text(json.dumps(document), encoding="utf-8")
@@ -57,12 +61,13 @@ def create(root, scenario):
             database.execute("CREATE TABLE threads(other INTEGER)")
         database.close()
     else:
-        write_claude(root)
+        write_claude(root, partial=scenario == "partial")
         write_codex(root)
         write_opencode(root)
     commands = root / "bin"
     commands.mkdir()
-    for name in AGENTS:
+    # Without its command, an agent with stored counters is labeled as data only.
+    for name in [item for item in AGENTS if scenario != "partial" or item != "opencode"]:
         # Detection reads metadata only. These files are never executed.
         for suffix in (".cmd", ""):
             shim = commands / (name + suffix)
@@ -73,7 +78,7 @@ def create(root, scenario):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--scenario", choices=("full", "unavailable", "empty"), default="full")
+    parser.add_argument("--scenario", choices=SCENARIOS, default="full")
     options = parser.parse_args()
     target = options.directory.absolute()
     try:

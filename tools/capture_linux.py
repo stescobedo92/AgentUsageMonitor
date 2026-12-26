@@ -61,11 +61,22 @@ def save(title, path):
     print("Saved", path.name)
 
 
+def save_icon(bus, sender, path):
+    # The desktop draws the icon, so take the pixels the app sends to it.
+    item = dbus.Interface(bus.get_object(sender, "/StatusNotifierItem"), "org.freedesktop.DBus.Properties")
+    width, height, pixels = item.Get(WATCHER.replace("Watcher", "Item"), "IconPixmap", byte_arrays=True)[0]
+    argb = bytes(pixels)
+    rgba = b"".join(argb[i + 1:i + 4] + argb[i:i + 1] for i in range(0, len(argb), 4))
+    subprocess.run(["convert", "-size", f"{width}x{height}", "-depth", "8", "rgba:-", "-strip", str(path)],
+                   input=rgba, check=True)
+    print("Saved", path.name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--scenario", choices=("full", "unavailable", "empty"), default="full")
+    parser.add_argument("--scenario", choices=synthetic_profile.SCENARIOS, default="full")
     parser.add_argument("--prefix", default="")
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=True)
@@ -86,6 +97,7 @@ def main():
             sender, path = wait(lambda: host.item)
             time.sleep(0.5)
             dbus.Interface(bus.get_object(sender, path), WATCHER.replace("Watcher", "Item")).Activate(0, 0)
+            save_icon(bus, sender, options.output / f"{options.prefix}tray-icon.png")
             save("Usage", options.output / f"{options.prefix}panel.png")
             menu = dbus.Interface(bus.get_object(sender, "/MenuBar"), "com.canonical.dbusmenu")
             menu.Event(2, "clicked", dbus.Int32(0, variant_level=1), 0)

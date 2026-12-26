@@ -5,7 +5,7 @@
 param(
     [Parameter(Mandatory)][string]$Executable,
     [Parameter(Mandatory)][string]$Output,
-    [ValidateSet('full', 'unavailable', 'empty')][string]$Scenario = 'full',
+    [ValidateSet('full', 'partial', 'unavailable', 'empty')][string]$Scenario = 'full',
     [ValidateSet('winui', 'classic')][string]$Interface = 'winui',
     [string]$Prefix = ''
 )
@@ -120,6 +120,15 @@ try {
             }
         }
         Save-Window $panel 'panel-expanded'
+        foreach ($element in Get-Elements $panel) {
+            $pattern = $null
+            if ($element.TryGetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern, [ref]$pattern) -and
+                $pattern.Current.VerticallyScrollable) {
+                $pattern.SetScrollPercent(-1, 100)
+                Save-Window $panel 'panel-expanded-end'
+                break
+            }
+        }
         $open = Get-Elements $panel | Where-Object { $_.Current.AutomationId -eq 'Open' } | Select-Object -First 1
         $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     } else {

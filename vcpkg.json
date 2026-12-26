@@ -10,6 +10,10 @@
     "tests": {
       "description": "Build Google Test fixtures",
       "dependencies": ["gtest"]
+    },
+    "benchmarks": {
+      "description": "Build latency benchmarks",
+      "dependencies": ["benchmark"]
     }
   }
 }

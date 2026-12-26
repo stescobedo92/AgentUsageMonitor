@@ -38,6 +38,8 @@ CMakeLists.txt
 CMakePresets.json
 README.md
 SECURITY.md
+benchmarks/CMakeLists.txt
+benchmarks/usage_benchmark.cpp
 cmake/Packaging.cmake
 docs/EVIDENCE.md
 docs/ICONS.md
@@ -78,6 +80,7 @@ tests/windows_desktop.ps1
 tests/windows_test.cpp
 tools/capture_linux.py
 tools/capture_windows.ps1
+tools/measure_app.py
 tools/review_sources.py
 tools/synthetic_profile.py
 tools/verify_package.py
