@@ -1,6 +1,6 @@
 #pragma once
 
-#include "detection.h"
+#include "collectors/readers.h"
 
 #include <gtest/gtest.h>
 

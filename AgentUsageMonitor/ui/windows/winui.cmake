@@ -45,11 +45,11 @@ function(aum_enable_winui target)
         COMMAND ${CMAKE_COMMAND} -E touch "${generated}/projection.stamp"
         DEPENDS "${CMAKE_CURRENT_FUNCTION_LIST_FILE}" "${CPPWINRT_EXECUTABLE}"
         VERBATIM)
-    target_sources(${target} PRIVATE windows/winui.cpp "${generated}/projection.stamp")
-    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/windows")
+    target_sources(${target} PRIVATE ui/windows/winui.cpp "${generated}/projection.stamp")
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ui/windows")
     foreach(view IN ITEMS dashboard panel section metric expander agent-icons)
-        set_property(SOURCE windows/window.rc APPEND PROPERTY OBJECT_DEPENDS
-            "${CMAKE_CURRENT_SOURCE_DIR}/windows/${view}.xaml")
+        set_property(SOURCE ui/windows/window.rc APPEND PROPERTY OBJECT_DEPENDS
+            "${CMAKE_CURRENT_SOURCE_DIR}/ui/windows/${view}.xaml")
     endforeach()
     target_include_directories(${target} SYSTEM PRIVATE "${generated}" "${foundation}/include" "${winui}/include")
     target_compile_options(${target} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/bigobj>)

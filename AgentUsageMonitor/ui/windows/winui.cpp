@@ -1,6 +1,6 @@
 #include "winui.h"
 #include "tray.h"
-#include "report.h"
+#include "ui/report.h"
 #include "resource.h"
 
 #include <algorithm>

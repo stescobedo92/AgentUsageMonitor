@@ -1,4 +1,5 @@
-#include "report.h"
+#include "ui/report.h"
+#include "collectors/readers.h"
 
 #include <chrono>
 #include <ctime>
@@ -20,7 +21,7 @@ std::string localTime() {
 }
 
 Section present(const Agent& agent, const Usage& usage) {
-    Section section{std::string(agent.name), std::string(agent.source), {},
+    Section section{std::string(agentInfo(agent.id).name), std::string(agent.source), {},
                     usage.status == Status::partial, agent.executableFound};
     if (!usage.asOf.empty()) {
         section.source += "  ·  " + usage.asOf;

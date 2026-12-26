@@ -1,5 +1,5 @@
-#include "detection.h"
-#include "local_file.h"
+#include "collectors/readers.h"
+#include "platform/local_file.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -129,20 +129,29 @@ Locations localLocations() {
 
 std::vector<Agent> detectAgents(const Locations& locations) {
     std::vector<Agent> agents;
-    const auto add = [&](std::string_view name, std::string_view command,
-                         std::string_view source = {}, const fs::path& file = {}, Reader reader = nullptr) {
-        const bool found = installed(locations, command);
+    const auto add = [&](AgentId id, std::string_view source = {}, const fs::path& file = {}, Reader reader = nullptr) {
+        const bool found = installed(locations, agentInfo(id).command);
         if (found || sourceStatus(file) == Status::ready) {
-            agents.push_back({name, found, source, file, reader});
+            agents.push_back({id, found, source, file, reader});
         }
     };
-    add("Codex", "codex", "state_5.sqlite · per thread", under(locations.codex, "state_5.sqlite"), readCodex);
-    add("Claude Code", "claude", "stats-cache.json · per model", under(locations.claude, "stats-cache.json"), readClaude);
-    add("OpenCode", "opencode", "opencode.db · per session", under(locations.openCode, "opencode.db"), readOpenCode);
-    add("Gemini CLI", "gemini");
-    add("GitHub Copilot CLI", "copilot");
-    add("Aider", "aider");
+    add(AgentId::codex, "state_5.sqlite · per thread", under(locations.codex, "state_5.sqlite"), readCodex);
+    add(AgentId::claude, "stats-cache.json · per model", under(locations.claude, "stats-cache.json"), readClaude);
+    add(AgentId::openCode, "opencode.db · per session", under(locations.openCode, "opencode.db"), readOpenCode);
+    add(AgentId::gemini);
+    add(AgentId::copilot);
+    add(AgentId::aider);
     return agents;
+}
+
+Usage readUsage(const Agent& agent) {
+    if (!agent.reader) {
+        return Usage{Status::unsupported};
+    }
+    if (agent.file.empty()) {
+        return Usage{Status::missing};
+    }
+    return agent.reader(agent.file);
 }
 
 } // namespace aum

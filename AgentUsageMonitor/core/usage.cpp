@@ -1,16 +1,6 @@
-#include "usage.h"
+#include "core/usage.h"
 
 namespace aum {
-
-Usage readUsage(const Agent& agent) {
-    if (!agent.reader) {
-        return Usage{Status::unsupported};
-    }
-    if (agent.file.empty()) {
-        return Usage{Status::missing};
-    }
-    return agent.reader(agent.file);
-}
 
 std::string_view description(Status status) {
     switch (status) {

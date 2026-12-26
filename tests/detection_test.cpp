@@ -1,5 +1,5 @@
 #include "fixture.h"
-#include "local_file.h"
+#include "platform/local_file.h"
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -54,7 +54,7 @@ TEST_F(Detection, CacheAloneDoesNotProveInstallation) {
     auto agents = detectAgents({{}, {}, directory, {}});
     ASSERT_EQ(agents.size(), 1u);
     EXPECT_FALSE(agents.front().executableFound);
-    EXPECT_EQ(agents.front().name, "Claude Code");
+    EXPECT_EQ(agents.front().id, AgentId::claude);
     EXPECT_EQ(readUsage(agents.front()).metrics, (std::vector<Measurement>{{Metric::input, 4}}));
 }
 
@@ -68,7 +68,7 @@ TEST_F(Detection, IgnoresOtherFilesAndUnknownStateVersions) {
 
 TEST_F(Detection, RejectsDirectoriesAndLinksAsSources) {
     const auto cache = directory / "stats-cache.json";
-    const Agent agent{"Claude Code", true, {}, cache, readClaude};
+    const Agent agent{AgentId::claude, true, {}, cache, readClaude};
     fs::create_directory(cache);
     EXPECT_EQ(readUsage(agent).status, Status::inaccessible);
     fs::remove(cache);

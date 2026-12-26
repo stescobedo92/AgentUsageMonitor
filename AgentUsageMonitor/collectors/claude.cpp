@@ -1,4 +1,5 @@
-#include "local_file.h"
+#include "collectors/readers.h"
+#include "platform/local_file.h"
 
 #include <nlohmann/json.hpp>
 

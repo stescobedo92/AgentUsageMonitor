@@ -1,5 +1,6 @@
 // Latency of the local readers with generated files. Never touches a real profile.
-#include "report.h"
+#include "collectors/readers.h"
+#include "ui/report.h"
 
 #include <benchmark/benchmark.h>
 #include <sqlite3.h>

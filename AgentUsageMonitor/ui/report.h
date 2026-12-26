@@ -1,6 +1,6 @@
 #pragma once
 
-#include "detection.h"
+#include "collectors/detection.h"
 
 #include <future>
 #include <optional>
@@ -39,11 +39,15 @@ inline constexpr char limits[] =
     "Token categories can overlap. They are shown separately and do not indicate cost or account quota. "
     "The monitor does not query messages, credentials or online services.";
 
+// Reads all sources and may block. Unreadable sources become rows, not errors. Thread-safe.
 Report buildReport(const Locations& locations);
 
+// One background report at a time. Use each object from a single thread.
 class Refresh {
 public:
+    // False when a report is already running or no thread is available.
     bool start();
+    // Never blocks. Returns each finished report once. O(1).
     std::optional<Report> poll();
 
 private:

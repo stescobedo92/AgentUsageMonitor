@@ -1,0 +1,54 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
+namespace aum {
+
+// Values are stored in the history and sent between processes. Never reorder them.
+enum class AgentId : std::uint8_t { codex, claude, openCode, gemini, copilot, aider, cursor, other };
+
+struct AgentInfo {
+    AgentId id;
+    std::string_view key;     // Stable name for commands and settings
+    std::string_view name;    // Name shown to people
+    std::string_view command; // Executable name, empty when none is searched
+};
+
+inline constexpr std::array<AgentInfo, 8> agentCatalog{{
+    {AgentId::codex, "codex", "Codex", "codex"},
+    {AgentId::claude, "claude", "Claude Code", "claude"},
+    {AgentId::openCode, "opencode", "OpenCode", "opencode"},
+    {AgentId::gemini, "gemini", "Gemini CLI", "gemini"},
+    {AgentId::copilot, "copilot", "GitHub Copilot CLI", "copilot"},
+    {AgentId::aider, "aider", "Aider", "aider"},
+    {AgentId::cursor, "cursor", "Cursor", ""},
+    {AgentId::other, "other", "Agent", ""},
+}};
+
+// The array index is the numeric value of the identifier.
+constexpr bool catalogIsOrdered() {
+    for (std::size_t i = 0; i < agentCatalog.size(); ++i) {
+        if (static_cast<std::size_t>(agentCatalog[i].id) != i) return false;
+    }
+    return true;
+}
+static_assert(catalogIsOrdered());
+
+// O(1). Unknown numeric values describe a generic agent. Thread-safe.
+constexpr const AgentInfo& agentInfo(AgentId id) noexcept {
+    const auto index = static_cast<std::size_t>(id);
+    return index < agentCatalog.size() ? agentCatalog[index] : agentCatalog.back();
+}
+
+// Exact match over the fixed catalog, so O(1) for any input. Thread-safe.
+constexpr std::optional<AgentId> findAgent(std::string_view key) noexcept {
+    for (const auto& agent : agentCatalog) {
+        if (agent.key == key) return agent.id;
+    }
+    return std::nullopt;
+}
+
+} // namespace aum

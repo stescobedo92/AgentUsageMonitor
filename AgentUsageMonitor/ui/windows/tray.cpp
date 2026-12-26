@@ -1,5 +1,5 @@
 #include "tray.h"
-#include "icon.h"
+#include "ui/icon.h"
 
 #include <windowsx.h>
 

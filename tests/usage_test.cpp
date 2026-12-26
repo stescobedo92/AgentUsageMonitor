@@ -1,5 +1,5 @@
 #include "fixture.h"
-#include "report.h"
+#include "ui/report.h"
 
 #include <limits>
 
@@ -11,7 +11,7 @@ protected:
     Usage parse(std::string_view json) {
         auto file = directory / "stats-cache.json";
         write(file, json);
-        return readUsage({"Claude Code", true, {}, file, readClaude});
+        return readUsage({AgentId::claude, true, {}, file, readClaude});
     }
 };
 

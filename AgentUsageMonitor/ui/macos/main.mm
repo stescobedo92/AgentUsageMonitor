@@ -1,6 +1,6 @@
 #import <AppKit/AppKit.h>
 
-#include "report.h"
+#include "ui/report.h"
 
 #include <algorithm>
 #include <array>
