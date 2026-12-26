@@ -100,8 +100,8 @@ Usage aggregate(const Json& root) {
 Usage readClaude(const std::filesystem::path& file) {
     if (const auto status = sourceStatus(file); status != Status::ready) return Usage{status};
     const auto contents = readCacheFile(file);
-    if (!contents) return Usage{Status::inaccessible};
-    if (contents->find('\0') != std::string::npos) {
+    if (!contents) return Usage{contents.error()};
+    if (contents->contains('\0')) {
         return Usage{Status::incompatible};
     }
 

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace aum {
 
@@ -30,8 +31,8 @@ inline constexpr std::array<AgentInfo, 8> agentCatalog{{
 
 // The array index is the numeric value of the identifier.
 constexpr bool catalogIsOrdered() {
-    for (std::size_t i = 0; i < agentCatalog.size(); ++i) {
-        if (static_cast<std::size_t>(agentCatalog[i].id) != i) return false;
+    for (auto i = 0uz; i < agentCatalog.size(); ++i) {
+        if (std::to_underlying(agentCatalog[i].id) != i) return false;
     }
     return true;
 }
@@ -39,7 +40,7 @@ static_assert(catalogIsOrdered());
 
 // O(1). Unknown numeric values describe a generic agent. Thread-safe.
 constexpr const AgentInfo& agentInfo(AgentId id) noexcept {
-    const auto index = static_cast<std::size_t>(id);
+    const auto index = std::to_underlying(id);
     return index < agentCatalog.size() ? agentCatalog[index] : agentCatalog.back();
 }
 

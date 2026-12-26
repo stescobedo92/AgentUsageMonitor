@@ -2,6 +2,7 @@
 #include "platform/local_file.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <memory>
 
@@ -55,24 +56,16 @@ bool executable(const fs::path& file) {
 }
 
 bool installed(const Locations& locations, std::string_view command) {
-    for (const auto& directory : locations.searchPath) {
-        if (!directory.is_absolute()) {
-            continue;
-        }
+    return std::ranges::any_of(locations.searchPath, [command](const fs::path& directory) {
+        if (!directory.is_absolute()) return false;
         const auto file = directory / command;
 #ifdef _WIN32
-        for (const auto* suffix : {L".exe", L".cmd", L".bat", L".ps1"}) {
-            if (executable(fs::path(file) += suffix)) {
-                return true;
-            }
-        }
+        return std::ranges::any_of(std::array{L".exe", L".cmd", L".bat", L".ps1"},
+                                   [&](const wchar_t* suffix) { return executable(fs::path(file) += suffix); });
 #else
-        if (executable(file)) {
-            return true;
-        }
+        return executable(file);
 #endif
-    }
-    return false;
+    });
 }
 } // namespace
 
@@ -86,8 +79,7 @@ Locations localLocations() {
     constexpr auto separator = ':';
 #endif
     auto append = [&](fs::path directory) {
-        if (usablePath(directory) &&
-            std::find(result.searchPath.begin(), result.searchPath.end(), directory) == result.searchPath.end()) {
+        if (usablePath(directory) && std::ranges::find(result.searchPath, directory) == result.searchPath.end()) {
             result.searchPath.push_back(std::move(directory));
         }
     };

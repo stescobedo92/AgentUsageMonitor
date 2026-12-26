@@ -19,13 +19,13 @@ inline constexpr std::array<std::string_view, 8> eventKeys{
 
 // O(1). Empty for a value outside the enumeration. Thread-safe.
 constexpr std::string_view eventKey(EventKind kind) noexcept {
-    const auto index = static_cast<std::size_t>(kind);
+    const auto index = std::to_underlying(kind);
     return index < eventKeys.size() ? eventKeys[index] : std::string_view{};
 }
 
 // Exact match over the fixed list, so O(1) for any input. Thread-safe.
 constexpr std::optional<EventKind> findEvent(std::string_view key) noexcept {
-    for (std::size_t i = 0; i < eventKeys.size(); ++i) {
+    for (auto i = 0uz; i < eventKeys.size(); ++i) {
         if (eventKeys[i] == key) return static_cast<EventKind>(i);
     }
     return std::nullopt;

@@ -3,6 +3,7 @@
 
 #include <sqlite3.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <limits>
@@ -67,18 +68,14 @@ bool validTable(sqlite3* db, const Query& query) {
     }
     auto info = prepare(db, ("PRAGMA main.table_xinfo" + argument).c_str());
     if (!info || sqlite3_column_count(info.get()) < 7) return false;
-    std::size_t matches = 0;
+    std::ptrdiff_t matches = 0;
     int rc;
     while ((rc = sqlite3_step(info.get())) == SQLITE_ROW) {
         if (sqlite3_column_int(info.get(), 6) != 0) continue;
         const auto* name = reinterpret_cast<const char*>(sqlite3_column_text(info.get(), 1));
-        for (const auto& column : query.columns) {
-            if (name && column.name == name) {
-                ++matches;
-            }
-        }
+        if (name) matches += std::ranges::count(query.columns, std::string_view(name), &Column::name);
     }
-    return rc == SQLITE_DONE && matches == query.columns.size();
+    return rc == SQLITE_DONE && matches == std::ssize(query.columns);
 }
 
 int allowCounters(void* context, int operation, const char* table, const char* column,
@@ -88,12 +85,9 @@ int allowCounters(void* context, int operation, const char* table, const char* c
     }
     const auto& query = *static_cast<const Query*>(context);
     if (operation == SQLITE_READ && !origin && database && std::string_view(database) == "main" &&
-        table && query.table == table && column) {
-        for (const auto& counter : query.columns) {
-            if (counter.name == column) {
-                return SQLITE_OK;
-            }
-        }
+        table && query.table == table && column &&
+        std::ranges::find(query.columns, std::string_view(column), &Column::name) != query.columns.end()) {
+        return SQLITE_OK;
     }
     return SQLITE_DENY;
 }
@@ -126,7 +120,7 @@ Usage sumCounters(sqlite3* db, Query& query) {
     int rc;
     while ((rc = sqlite3_step(statement.get())) == SQLITE_ROW) {
         bool measured = false;
-        for (std::size_t i = 0; i < totals.size(); ++i) {
+        for (auto i = 0uz; i < totals.size(); ++i) {
             const int index = static_cast<int>(i);
             const int type = sqlite3_column_type(statement.get(), index);
             if (type == SQLITE_NULL) {
@@ -151,7 +145,7 @@ Usage sumCounters(sqlite3* db, Query& query) {
         return Usage{failure(rc)};
     }
     // Both schemas use zero as a default, even when no usage was collected.
-    for (std::size_t i = 0; i < totals.size(); ++i) {
+    for (auto i = 0uz; i < totals.size(); ++i) {
         if (totals[i] > 0) {
             result.metrics.push_back({query.columns[i].metric, totals[i]});
         }

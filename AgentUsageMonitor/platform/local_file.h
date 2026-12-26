@@ -2,8 +2,8 @@
 
 #include "core/usage.h"
 
+#include <expected>
 #include <filesystem>
-#include <optional>
 
 namespace aum {
 
@@ -14,8 +14,8 @@ bool usablePath(const std::filesystem::path& path);
 // unsafe one. O(components). Thread-safe, but the result can be outdated on return.
 Status sourceStatus(const std::filesystem::path& file);
 
-// Validates the open handle, not the name. Empty when the file is unsafe, unreadable,
+// Validates the open handle, not the name. Fails when the file is unsafe, unreadable,
 // changing or larger than 4 MiB. O(size). Thread-safe.
-std::optional<std::string> readCacheFile(const std::filesystem::path& file);
+std::expected<std::string, Status> readCacheFile(const std::filesystem::path& file);
 
 } // namespace aum

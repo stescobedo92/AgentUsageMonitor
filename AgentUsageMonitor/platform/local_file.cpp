@@ -15,7 +15,7 @@ namespace aum {
 namespace fs = std::filesystem;
 
 bool usablePath(const fs::path& path) {
-    if (!path.is_absolute() || path.native().find(fs::path::value_type{}) != fs::path::string_type::npos) {
+    if (!path.is_absolute() || path.native().contains(fs::path::value_type{})) {
         return false;
     }
 #ifdef _WIN32
@@ -58,26 +58,27 @@ Status sourceStatus(const fs::path& file) {
     return Status::inaccessible;
 }
 
-std::optional<std::string> readCacheFile(const fs::path& file) {
+std::expected<std::string, Status> readCacheFile(const fs::path& file) {
+    constexpr std::unexpected failure(Status::inaccessible);
     constexpr std::size_t maxBytes = 4 * 1024 * 1024;
     // Validate the actual open handle. Never reopen by name after measuring it.
 #ifdef _WIN32
     HANDLE raw = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
                              nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    if (raw == INVALID_HANDLE_VALUE) return std::nullopt;
+    if (raw == INVALID_HANDLE_VALUE) return failure;
     const std::unique_ptr<void, decltype(&CloseHandle)> handle(raw, CloseHandle);
     BY_HANDLE_FILE_INFORMATION info{};
     if (GetFileType(raw) != FILE_TYPE_DISK || !GetFileInformationByHandle(raw, &info) ||
         (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
         info.nNumberOfLinks != 1 || info.nFileSizeHigh || info.nFileSizeLow > maxBytes) {
-        return std::nullopt;
+        return failure;
     }
     std::string contents(info.nFileSizeLow, '\0');
     DWORD count = 0;
     char extra;
     if (!ReadFile(raw, contents.data(), info.nFileSizeLow, &count, nullptr) ||
         count != info.nFileSizeLow || !ReadFile(raw, &extra, 1, &count, nullptr) || count != 0) {
-        return std::nullopt;
+        return failure;
     }
 #else
     struct Descriptor {
@@ -88,18 +89,18 @@ std::optional<std::string> readCacheFile(const fs::path& file) {
     struct stat info{};
     if (input.fd < 0 || ::fstat(input.fd, &info) || !S_ISREG(info.st_mode) ||
         info.st_nlink != 1 || info.st_size < 0 || static_cast<std::uintmax_t>(info.st_size) > maxBytes) {
-        return std::nullopt;
+        return failure;
     }
     std::string contents(static_cast<std::size_t>(info.st_size) + 1, '\0');
     std::size_t offset = 0;
     while (offset < contents.size()) {
         const auto count = ::read(input.fd, contents.data() + offset, contents.size() - offset);
         if (count < 0 && errno == EINTR) continue;
-        if (count < 0) return std::nullopt;
+        if (count < 0) return failure;
         if (count == 0) break;
         offset += static_cast<std::size_t>(count);
     }
-    if (offset != contents.size() - 1) return std::nullopt;
+    if (offset != contents.size() - 1) return failure;
     contents.resize(offset);
 #endif
     return contents;
