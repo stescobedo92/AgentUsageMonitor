@@ -54,3 +54,4 @@ The interface thread never reads files. `Refresh` runs one report at a time on a
 3. [Token deltas state what was measured](adr/0003-honest-deltas.md)
 4. [Identify processes without command lines](adr/0004-process-identity.md)
 5. [What a hook may read](adr/0005-hook-input.md)
+6. [C++23 as the common language level](adr/0006-cxx23.md)

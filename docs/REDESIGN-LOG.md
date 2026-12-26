@@ -116,3 +116,53 @@ One entry per phase of the 2.0 redesign. Work happens on the local branch `redes
 **Metrics.** WinUI executable 1,475,072 bytes, unchanged. Common controls 1,361,920 bytes, 512 fewer. GTK 295,216 bytes, 56 more.
 
 **Limits.** The macOS source changed only its include paths and was not compiled.
+
+**Commits.** `47b5463` refactor: sort the source into layers with enforced dependencies. `faea0de` docs: describe the architecture and its first decisions.
+
+## Phase 3: C++23
+
+**Goal.** Compile everything as C++23 and use only the features that help and exist on every platform.
+
+**Done**
+
+- All targets use C++23 without extensions. MSVC uses the stable `/std:c++23` when it exists.
+- `tools/probe_cxx23.py` compiles and runs one program for each of 29 features. CI runs it before the build and treats warnings as errors.
+- Moved shared code to `std::expected`, `contains`, `to_underlying`, `uz` and range algorithms.
+- Recorded each feature, including the rejected ones, in the [feature matrix](analysis/cpp23-feature-matrix.md). See [ADR 6](adr/0006-cxx23.md).
+
+**Tests.** Warnings were errors in every build of this table.
+
+| Check | Result |
+| --- | --- |
+| Windows, MSVC 19.52, `/std:c++23` | WinUI and common controls: 35 of 35 each |
+| Windows, MSVC 19.44, `/std:c++latest` | WinUI: 35 of 35, desktop test passed |
+| Linux, g++ 14 | 33 of 33, desktop test passed |
+| Linux, clang 19 with the GCC library | 33 of 33 |
+| Linux, clang 18 with libc++, no interface | 33 of 33 |
+| Address, undefined behavior and thread sanitizers | 33 of 33, no report |
+| cppcheck | 2 style notes, down from 7 |
+| Release gates, workflow lint | 9 of 9, no finding |
+| Packages | Windows and Linux verified |
+
+**Complexity.** No change. The range algorithms visit the same elements as the loops they replace.
+
+**Security review**
+
+- The file reader still validates the open handle and rejects the same inputs. It now returns its reason instead of an empty value.
+- The database authorizer compares the same table and column names as before. Its tests for other tables, columns and views pass.
+- `unreachable` and `assume` are not used, because a wrong assumption would turn bad input into undefined behavior.
+- CI installs one more package, `g++-14`, from the Ubuntu archive. No new action or dependency.
+
+**Pictures.** No visible change was intended. The WinUI panel and window, taken with the old and new build in the same session, differ only in the clock. The GTK panel has no differing pixel and its window differs only in the clock.
+
+**Metrics.** Both builds were measured one after the other in the same session.
+
+| Metric | 1.0.1 | C++23 |
+| --- | --- | --- |
+| WinUI: executable, median startup, private memory | 1,475,072 bytes, 137.9 ms, 74.9 MiB | 1,474,560 bytes, 124.0 ms, 76.2 MiB |
+| Common controls | 1,362,432 bytes, 11.6 ms, 2.2 MiB | 1,361,408 bytes, 10.8 ms, 2.2 MiB |
+| GTK | 295,160 bytes, 58.8 ms, 59.3 to 62.0 MiB | 289,776 bytes, 57.7 ms, 61.1 to 61.9 MiB |
+
+These differences are within the spread between runs. The language change by itself does not make the app faster. The GTK size also reflects the change from g++ 13 to g++ 14.
+
+**Limits.** No Mac is available, so Apple Clang has not compiled this phase.

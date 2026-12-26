@@ -55,7 +55,9 @@ docs/adr/0002-separate-command.md
 docs/adr/0003-honest-deltas.md
 docs/adr/0004-process-identity.md
 docs/adr/0005-hook-input.md
+docs/adr/0006-cxx23.md
 docs/analysis/baseline.md
+docs/analysis/cpp23-feature-matrix.md
 docs/analysis/fusion-matrix.md
 docs/analysis/threat-model.md
 docs/analysis/upstream-facts.md
