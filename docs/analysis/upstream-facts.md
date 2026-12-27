@@ -41,6 +41,17 @@ Alternatives considered for Claude Code:
 | [Aider](https://aider.chat/docs/usage/notifications.html) | `notifications_command` setting | Not documented, no payload | None. Not installed by this app. | - |
 | [OpenCode](https://opencode.ai/docs/plugins/) | JavaScript or TypeScript plugins only | - | None. This app does not install code into other programs. | - |
 
+Events that mark the start of a task, read in the same pages:
+
+| Agent | Event | Input includes | Side effect of a hook |
+| --- | --- | --- | --- |
+| Claude Code | `UserPromptSubmit`, default timeout 30 seconds | The prompt | Printed text is added to the conversation |
+| Codex | `UserPromptSubmit` | The prompt | Printed text is added to the conversation |
+| Copilot CLI | `userPromptSubmitted` | The prompt and the working folder | Not checked |
+| Gemini CLI | `BeforeAgent` | The session identifier. Other fields were not checked. | Exit code 2 blocks the turn |
+
+No page says whether a hook must read its input. A hook that never opens it is therefore tested, not assumed. See [ADR 5](../adr/0005-hook-input.md).
+
 Notes that change the original plan:
 
 1. **Codex needs no TOML edit.** The legacy `notify` key holds a single program and reports only `agent-turn-complete`. `hooks.json` is JSON, allows several entries and reports more events. Codex skips new hooks until the user reviews them with `/hooks`. The installer must say so.

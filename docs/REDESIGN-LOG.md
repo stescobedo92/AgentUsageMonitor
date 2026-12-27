@@ -166,3 +166,88 @@ One entry per phase of the 2.0 redesign. Work happens on the local branch `redes
 These differences are within the spread between runs. The language change by itself does not make the app faster. The GTK size also reflects the change from g++ 13 to g++ 14.
 
 **Limits.** No Mac is available, so Apple Clang has not compiled this phase.
+
+**Commits.** `b77d71a` build: require C++23 and probe the compiler for it. `0ca4109` refactor: use C++23 where it makes the readers clearer. `f12fcff` test: explain a capture that loses the panel. `b428478` docs: record the C++23 evidence and decision.
+
+## Phase 4: ownership and failures
+
+**Goal.** Give every resource one owner, and let no failure crash the app, freeze the interface or show a wrong number.
+
+**Done**
+
+- `platform/resource.h`, `worker.h`, `error.h` and `sqlite.h` hold the owners, the stoppable worker, the failure boundary and the database access. All handles in the readers and the four interfaces use them.
+- Every callback from Win32, WinUI, GTK, D-Bus and AppKit handles its own failures.
+- The Claude Code reader is now a streaming parser. It no longer builds a document or uses exceptions to stop.
+- Closing the app stops a running query.
+
+**Decisions.** [ADR 7](adr/0007-ownership-and-failures.md) and the [error handling policy](ERROR-HANDLING.md).
+
+**Faults found and fixed**
+
+| Fault in 1.0.1 | Found by |
+| --- | --- |
+| Running out of memory while checking a file ended the app on Windows. `std::filesystem::hard_link_count` allocates inside a `noexcept` function. | Failing each allocation |
+| An exception could pass through GTK and Win32 frames. | Reading the code |
+| The common-controls list stayed frozen after a failure. | Reading the code |
+| One folder name with invalid Unicode hid all agents. | Independent review |
+| A file replaced during the check was reported as unsafe instead of missing. | Independent review |
+
+The review reported 11 points. All were corrected, including four tests that could not detect the fault in their name. Thirteen deliberate faults were then added to copies of the code, and a test failed for each one.
+
+**Tests.** Warnings were errors in the normal builds.
+
+| Check | Result |
+| --- | --- |
+| Windows, MSVC 19.52, WinUI and common controls | 60 of 60 each, WinUI desktop test passed |
+| Windows, MSVC 19.44 | 60 of 60 |
+| Windows, address sanitizer | 60 of 60, no report |
+| Linux, g++ 14 | 55 of 55, desktop test passed |
+| Linux, clang 19, and clang 18 with libc++ | 55 of 55 each |
+| Linux, libc++ without `std::jthread` | 55 of 55 with the replacement worker |
+| Address, undefined behavior and thread sanitizers | 55 of 55, no report |
+| Old and new Claude Code reader on 1,674,767 generated files | No difference |
+| clang-tidy | No finding in this repository's code, down from 120 |
+| cppcheck | No finding, down from 2 |
+| Python, release workflow, packages | 22 of 22, 9 of 9, Windows and Linux verified |
+
+**Complexity.** The Claude Code reader went from O(models²) to O(n log n) in the file size. Other costs are unchanged.
+
+| Claude Code, 7,000 models | 1.0.1 | Now |
+| --- | --- | --- |
+| Windows | 509 ms | 15.5 ms |
+| Linux | 132 ms | 4.60 ms |
+
+**Security review**
+
+- The limits on size, depth, events and time are the same, and the comparison above checks them.
+- Logs and messages contain only fixed texts, a category and a code. A test proves that a path in an exception is dropped.
+- The database authorizer, the read-only flags and the disabled features are unchanged. Every security setting that fails stops the read.
+- No new permission, file, network access or dependency.
+
+**Pictures.** [Error states](EVIDENCE.md) on WinUI, common controls and GTK.
+
+**Metrics**
+
+Medians on an idle computer.
+
+| Metric | 1.0.1 | Now |
+| --- | --- | --- |
+| WinUI size | 1,475,072 B | 1,489,920 B |
+| WinUI startup | 124 to 128 ms | 116 to 118 ms |
+| WinUI private memory | 75.9 to 77.2 MiB | 78.0 to 78.4 MiB |
+| Common-controls size | 1,362,432 B | 1,373,184 B |
+| Common-controls startup | 20.4 ms | 20.4 ms |
+| Common-controls private memory | 2.2 to 2.3 MiB | 2.2 MiB |
+| GTK size | 295,160 B | 300,632 B |
+| GTK startup | 57 to 62 ms | 56 to 63 ms |
+| GTK private memory | 50.4 to 53.3 MiB | 50.8 to 54.6 MiB |
+| Codex, 1,000,000 rows, Windows and Linux | 549 and 120 ms | 516 and 116 ms |
+| OpenCode, 100,000 rows, Windows and Linux | 82.0 and 24.1 ms | 77.0 and 26 ms |
+
+Idle CPU stays at 0 ms on Windows. A first comparison showed the common-controls app starting 1.6 ms slower. A second one, which rotated the order of the builds, showed no difference. The WinUI app uses about 1 to 2 MiB more memory. The cause is not known.
+
+**Limits**
+
+- The macOS interface changed and has not been compiled. No Mac is available.
+- The common-controls interface has no desktop test. The existing one looks for the WinUI panel and fails in the same way on 1.0.1. Planned for phase 10, when that interface changes.
+- clang-tidy and cppcheck run locally. Phase 12 adds them to CI.

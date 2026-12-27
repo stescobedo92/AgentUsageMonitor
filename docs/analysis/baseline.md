@@ -76,7 +76,7 @@ The interface checks for a finished report every 60 ms, which adds up to 60 ms t
 | Agent detection | O(agents × suffixes × directories) | About 0.5 ms per PATH directory on Windows. With 40 directories this is about half of a normal refresh there. |
 | Interface update | O(rows) | Rebuilds every row. |
 
-The quadratic case comes from the callback form of `nlohmann::json::parse`. After each nested object it searches all earlier siblings for a discarded value (`json_sax.hpp`, `end_object`). The size limits cap it at about half a second, on a worker thread. Phase 5 replaces it with a streaming reader.
+The quadratic case comes from the callback form of `nlohmann::json::parse`. After each nested object it searches all earlier siblings for a discarded value (`json_sax.hpp`, `end_object`). The size limits cap it at about half a second, on a worker thread. Phase 4 replaced it with a streaming reader.
 
 ## Security of the binaries
 

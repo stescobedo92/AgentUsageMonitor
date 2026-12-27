@@ -10,6 +10,7 @@ Every picture shows a running build with invented counters. A feature without a 
 | Interface of 1.0.1: partial totals and data without a command | [WinUI](screenshots/baseline/winui-partial-window.png), [common controls](screenshots/baseline/classic-partial-window.png), [GTK](screenshots/baseline/gtk-partial-window.png) | `tests/usage_test.cpp`, `tests/detection_test.cpp` | Windows, Linux |
 | Interface of 1.0.1: tray icon | [Icon pixels](screenshots/baseline/tray-icon.png) | `tests/linux_desktop.py` | Linux. See [baseline](analysis/baseline.md#pictures) for Windows. |
 | Interface of 1.0.1: no agents found | [WinUI](screenshots/baseline/winui-empty-window.png) | `tests/detection_test.cpp` | Windows |
+| Error states: damaged, missing and unsupported sources give a plain reason and no number | [WinUI window](screenshots/error-states/winui-unavailable-window.png), [WinUI panel](screenshots/error-states/winui-unavailable-panel.png), [common controls](screenshots/error-states/classic-unavailable-window.png), [GTK](screenshots/error-states/gtk-unavailable-window.png) | `tests/fault_test.cpp`, `tests/platform_test.cpp`, `tests/usage_test.cpp`, `tests/sqlite_test.cpp` | Windows, Linux |
 
 ## macOS status
 

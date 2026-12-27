@@ -54,6 +54,7 @@ benchmarks/CMakeLists.txt
 benchmarks/usage_benchmark.cpp
 cmake/Packaging.cmake
 docs/ARCHITECTURE.md
+docs/ERROR-HANDLING.md
 docs/EVIDENCE.md
 docs/ICONS.md
 docs/REDESIGN-LOG.md
@@ -65,6 +66,7 @@ docs/adr/0003-honest-deltas.md
 docs/adr/0004-process-identity.md
 docs/adr/0005-hook-input.md
 docs/adr/0006-cxx23.md
+docs/adr/0007-ownership-and-failures.md
 docs/analysis/baseline.md
 docs/analysis/cpp23-feature-matrix.md
 docs/analysis/fusion-matrix.md
@@ -91,6 +93,10 @@ docs/screenshots/baseline/winui-full-panel-expanded.png
 docs/screenshots/baseline/winui-full-window.png
 docs/screenshots/baseline/winui-partial-window.png
 docs/screenshots/baseline/winui-unavailable-window.png
+docs/screenshots/error-states/classic-unavailable-window.png
+docs/screenshots/error-states/gtk-unavailable-window.png
+docs/screenshots/error-states/winui-unavailable-panel.png
+docs/screenshots/error-states/winui-unavailable-window.png
 docs/source-files.txt
 tests/CMakeLists.txt
 tests/core_test.cpp
