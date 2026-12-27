@@ -14,7 +14,7 @@ IMAGES = ROOT / "docs" / "reviewed-images.txt"
 LOCAL_DIRS = {".git", ".vs", ".vscode", ".idea", "out", "build", "dist", "packages",
               "vcpkg_installed", "__pycache__", "CMakeFiles", "Testing"}
 SOURCE_TYPES = {".cpp", ".h", ".mm", ".manifest", ".rc", ".xaml", ".cmake", ".md", ".py", ".ps1"}
-SPECIAL_FILES = {".gitattributes", ".gitignore", "CMakePresets.json", "vcpkg.json",
+SPECIAL_FILES = {".clang-tidy", ".gitattributes", ".gitignore", "CMakePresets.json", "vcpkg.json",
                  ".github/workflows/release.yml", "docs/reviewed-images.txt", "docs/source-files.txt"}
 SENSITIVE = re.compile(
     rb"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[a-zA-Z0-9_-]{20,}"

@@ -1,3 +1,4 @@
+.clang-tidy
 .gitattributes
 .github/workflows/release.yml
 .gitignore
