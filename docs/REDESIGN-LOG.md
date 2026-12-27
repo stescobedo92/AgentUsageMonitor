@@ -244,10 +244,92 @@ Medians on an idle computer.
 | Codex, 1,000,000 rows, Windows and Linux | 549 and 120 ms | 516 and 116 ms |
 | OpenCode, 100,000 rows, Windows and Linux | 82.0 and 24.1 ms | 77.0 and 26 ms |
 
-Idle CPU stays at 0 ms on Windows. A first comparison showed the common-controls app starting 1.6 ms slower. A second one, which rotated the order of the builds, showed no difference. The WinUI app uses about 1 to 2 MiB more memory. The cause is not known.
+Idle CPU stays at 0 ms on Windows. A first comparison showed the common-controls app starting 1.6 ms slower. A second one, which rotated the order of the builds, showed no difference. The WinUI app seemed to use 1 to 2 MiB more memory. Phase 5 repeated this comparison with a rotating order: 74.9 to 76.2 MiB for 1.0.1 and 75.1 to 76.1 MiB for this phase, so there is no difference.
 
 **Limits**
 
 - The macOS interface changed and has not been compiled. No Mac is available.
 - The common-controls interface has no desktop test. The existing one looks for the WinUI panel and fails in the same way on 1.0.1. Planned for phase 10, when that interface changes.
 - clang-tidy and cppcheck run locally. Phase 12 adds them to CI.
+
+**Commits.** `d60d1ee` perf: read the Claude Code cache as a stream. `c2a211c` refactor: give every resource one owner and contain failures. `6729cce` build: add the clang-tidy configuration. `d0ae4c5` docs: explain ownership and failure handling.
+
+## Phase 5: speed and complexity
+
+**Goal.** Stop repeating work that gives the same result, notice changes without asking all the time, and hold every cost to a written limit.
+
+**Done**
+
+- The app updates by itself. One thread watches the counter files and reads only a source that changed.
+- The interfaces change only the values that differ. They have no timer for results.
+- Databases that no agent has open are read without locks, so the app leaves no helper files there.
+- Release builds use link-time optimization, except on macOS.
+- `benchmarks/budget.json` holds the limits and `tools/check_budget.py` checks them.
+
+**Decisions.** [ADR 8](adr/0008-watch-and-verify.md) and the [complexity budget](analysis/complexity-budget.md).
+
+**Faults found and fixed before the commit**
+
+| Fault | Found by |
+| --- | --- |
+| A read without locks could accept a wrong total on file systems with one-second times. | Independent review, repeated on ext4 |
+| Slow sources could stop the automatic update for a long time. | Independent review |
+| The title of the common-controls panel stayed at "Refreshing…". | Independent review |
+| A window could keep an old number after a failed update. | Reading the code |
+| A new file with the number of a deleted one was not watched on Linux. | Tests |
+| The list on Windows used a text after it was freed. | Address sanitizer |
+| The first correction for constant writing stopped the kqueue version. It now uses two queues. | Tests with a compatibility library |
+| Loading the numbers at startup used 5 MiB more. They now load when the app is first opened. | Measuring |
+
+The review reported eight points and no loss of security. All were corrected. After the correction, 2,076 reads during constant writing on ext4 with one-second times gave no wrong total.
+
+**Tests.** Warnings were errors in the normal builds.
+
+| Check | Result |
+| --- | --- |
+| Windows, MSVC 19.52, WinUI and common controls | 86 of 86 each, WinUI desktop test passed |
+| Windows, MSVC 19.44 | 86 of 86 |
+| Windows, address sanitizer | 86 of 86, no report |
+| Linux, g++ 14 | 80 of 80, desktop test passed |
+| Linux, clang 19, and clang 18 with libc++, both workers | 80 of 80 each |
+| Address, undefined behavior and thread sanitizers | 80 of 80, no report |
+| kqueue version on Linux | 15 of 15, four runs at once |
+| Deliberate faults | All noticed: 15 in the first round, 14 in the second, repeated on the final code |
+| clang-tidy and cppcheck | No finding |
+| Python, release workflow, packages | 26 of 26, 9 of 9, Windows and Linux verified |
+
+**Complexity.** No operation grows faster than its budget. The highest measured exponent is 1.16, and checking an unchanged source takes the same time for 100 and 100,000 rows.
+
+**Security review**
+
+- Only the folders that directly contain a counter file are watched, never subfolders and never through a link. File names that Linux sends are dropped.
+- Each check repeats the path checks before a remembered result is used again.
+- The database authorizer, the limits and the read-only access are the same.
+- The app writes nothing new and has no new permission, network access or dependency.
+
+**Pictures.** [Automatic update and budget check](EVIDENCE.md).
+
+**Metrics.** Both versions ran in rotating order in one session.
+
+| Metric | 1.0.1 | Now |
+| --- | --- | --- |
+| Complete report, 100 rows, Windows and Linux | 36.6 and 0.255 ms | 9.52 and 0.194 ms |
+| Check without a change, Windows and Linux | reads everything | 4.56 and 0.037 ms |
+| WinUI size | 1,475,072 B | 1,447,936 B |
+| WinUI startup | 117 to 126 ms | 121 to 127 ms |
+| WinUI private memory | 75.9 to 77.1 MiB | 77.8 to 77.9 MiB |
+| Common-controls size | 1,362,432 B | 1,327,104 B |
+| Common-controls startup | 19.9 to 22.5 ms | 20.8 to 21.8 ms |
+| Common-controls private memory | 2.2 MiB | 2.1 MiB |
+| GTK size | 295,160 B | 236,720 B |
+| GTK startup | 70 to 76 ms | 70 to 90 ms |
+| GTK private memory | 60.0 to 61.7 MiB | 58.2 to 58.3 MiB |
+| Processor time of an opened app in 30 s, WinUI and GTK | not measured | 0 ms |
+
+**Limits**
+
+- The first search for commands is not faster. It is 7% slower on Windows and 16% on Linux, and the next ones are 14 and 7 times faster.
+- On Windows a change in an open database can take up to 30 seconds to appear.
+- The Windows computer was up to 2.6 times slower in the evening than in the afternoon, for the same program. Some results are therefore close to their limit. The reason is not known.
+- The app ended twice with code 0 while it was being measured with its panel open. The code ends only on **Exit**, or when its window closes without a notification icon, and somebody was using the computer at those times. In the next 42 starts, without input, it did not happen again. The cause is therefore probable, not proven. The measuring script now fails when the app ends early.
+- The macOS version changed and has not been compiled.

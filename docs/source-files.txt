@@ -88,6 +88,12 @@ docs/images/linux-window.png
 docs/images/windows-panel.png
 docs/images/windows-window.png
 docs/reviewed-images.txt
+docs/screenshots/automatic-update/classic-window-updated.png
+docs/screenshots/automatic-update/classic-window.png
+docs/screenshots/automatic-update/gtk-window-updated.png
+docs/screenshots/automatic-update/gtk-window.png
+docs/screenshots/automatic-update/winui-window-updated.png
+docs/screenshots/automatic-update/winui-window.png
 docs/screenshots/baseline/classic-full-window.png
 docs/screenshots/baseline/classic-partial-window.png
 docs/screenshots/baseline/classic-unavailable-window.png
@@ -107,6 +113,7 @@ docs/screenshots/error-states/classic-unavailable-window.png
 docs/screenshots/error-states/gtk-unavailable-window.png
 docs/screenshots/error-states/winui-unavailable-panel.png
 docs/screenshots/error-states/winui-unavailable-window.png
+docs/screenshots/performance-budget/budget-gtk.png
 docs/source-files.txt
 tests/CMakeLists.txt
 tests/budget_test.py
