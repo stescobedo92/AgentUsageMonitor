@@ -10,7 +10,7 @@ flowchart TD
     end
     subgraph services [Services]
         collectors["collectors: local counters"]
-        process["process: running agents (planned, phase 6)"]
+        process["process: running agents"]
         hooks["hooks: payloads and installer (planned, phase 7)"]
         ipc["ipc: private channel (planned, phase 7)"]
         notify["notify: native alerts (planned, phase 8)"]
@@ -45,7 +45,7 @@ Each public function states its error policy, cost and thread safety in its head
 
 ## Threads
 
-The interface thread never reads files. `Updates` owns one background thread, which waits for a file change, a request or a time limit. It then reads the changed sources and passes a finished value back. The interface has no timer. The two threads share only the pending request and the newest report, behind one lock. Closing the app asks the thread to stop and waits for it.
+The interface thread never reads files. `Updates` owns one background thread, which waits for a file change, a request or a time limit. It then reads the changed sources and passes a finished value back. `LiveAgents` owns a second thread, which looks for running agents while a window is visible and otherwise waits. The interface has no timer. Each thread shares only its pending request and its newest result with the interface, behind one lock. Closing the app asks both threads to stop and waits for them.
 
 ## Decisions
 
@@ -57,3 +57,4 @@ The interface thread never reads files. `Updates` owns one background thread, wh
 6. [C++23 as the common language level](adr/0006-cxx23.md)
 7. [One owner per resource and one failure boundary](adr/0007-ownership-and-failures.md)
 8. [Watch the files, then verify with cheap checks](adr/0008-watch-and-verify.md)
+9. [Look for running agents only while a window is visible](adr/0009-search-while-visible.md)

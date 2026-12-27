@@ -13,6 +13,7 @@ Every picture shows a running build with invented counters. A feature without a 
 | Error states: damaged, missing and unsupported sources give a plain reason and no number | [WinUI window](screenshots/error-states/winui-unavailable-window.png), [WinUI panel](screenshots/error-states/winui-unavailable-panel.png), [common controls](screenshots/error-states/classic-unavailable-window.png), [GTK](screenshots/error-states/gtk-unavailable-window.png) | `tests/fault_test.cpp`, `tests/platform_test.cpp`, `tests/usage_test.cpp`, `tests/sqlite_test.cpp` | Windows, Linux |
 | Automatic update: new counters appear without selecting anything | WinUI [before](screenshots/automatic-update/winui-window.png) and [after](screenshots/automatic-update/winui-window-updated.png), common controls [before](screenshots/automatic-update/classic-window.png) and [after](screenshots/automatic-update/classic-window-updated.png), GTK [before](screenshots/automatic-update/gtk-window.png) and [after](screenshots/automatic-update/gtk-window-updated.png) | `tests/updates_test.cpp`, `tests/collector_test.cpp`, `tests/windows_test.cpp`, `tests/windows_desktop.ps1`, `tests/linux_desktop.py` | Windows, Linux |
 | Performance budget: limits for time, growth, memory and size | [Budget check](screenshots/performance-budget/budget-gtk.png), [all numbers](analysis/complexity-budget.md#limits-in-numbers) | `tests/budget_test.py`, `tools/check_budget.py` | Linux. The numbers for Windows are in the document. |
+| Live agents: running agents with their level, process identifier and running time. An impostor stays unidentified. | WinUI [window](screenshots/live-agents/winui-window.png), panel [closed](screenshots/live-agents/winui-panel-collapsed.png) and [expanded](screenshots/live-agents/winui-panel-expanded.png), [common controls](screenshots/live-agents/classic-window.png), GTK [window](screenshots/live-agents/gtk-window.png) and [panel](screenshots/live-agents/gtk-panel.png) | `tests/process_test.cpp`, `tests/live_test.cpp`, `tests/fault_test.cpp`, `tests/windows_desktop.ps1`, `tests/linux_desktop.py` | Windows, Linux |
 
 ## macOS status
 
@@ -32,6 +33,6 @@ dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1000x24" \
   /usr/bin/python3 tools/capture_linux.py <executable> out/previews --scenario full --prefix gtk-full-
 ```
 
-Add `-Update` or `--update` to change the invented counters while the window is open and save a second picture. The picture of the budget shows `tools/check_budget.py` in `xterm`.
+Add `-Agents <waiting_program>` or `--agents <waiting_program>` to start copies of a harmless test program with the names of agents. The picture then shows only these programs. Add `-Update` or `--update` to change the invented counters while the window is open and save a second picture. The picture of the budget shows `tools/check_budget.py` in `xterm`.
 
 Inspect the pixels and metadata of a new picture, copy it to `docs/screenshots/<feature>/` and add its SHA-256 to `docs/reviewed-images.txt` and its path to `docs/source-files.txt`.

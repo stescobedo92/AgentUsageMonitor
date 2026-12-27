@@ -26,8 +26,9 @@ This is the checklist for every later phase. It extends [SECURITY.md](../../SECU
 
 | Component | Threat | Mitigation | ID | Phase |
 | --- | --- | --- | --- | --- |
-| Process engine | **S** An impostor uses an agent's name | Confirm only paths in known install locations. Otherwise Probable or Unknown. | P1 | 6 |
+| Process engine | **S** An impostor uses an agent's name | Confirm only paths in known install locations. Probable needs the user's command or the package layout. Everything else is Unknown, without the agent's name and icon. | P1 | 6 |
 | | **S** A reused PID inherits another identity | Identity is PID plus creation time. A parent must not be younger than its child. | P2 | 6 |
+| | **S** A program replaces itself, removes its file, or has the path of an agent inside a container | Read the path at every search. No path means Unknown. On Linux the path must lead to the same file for this app. | P7 | 6 |
 | | **T** Cyclic or very deep ancestry | Visited check and a depth cap of 32 | P3 | 6 |
 | | **I** Command lines reveal prompts and secrets | Never read command lines, environment, window titles or memory. A source scan in CI rejects those APIs. | P4 | 6 |
 | | **D** Thousands of processes | Linear scan, one index, a count cap, no thread per process | P5 | 6 |

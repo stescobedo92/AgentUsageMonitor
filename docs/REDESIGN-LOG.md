@@ -333,3 +333,92 @@ The review reported eight points and no loss of security. All were corrected. Af
 - The Windows computer was up to 2.6 times slower in the evening than in the afternoon, for the same program. Some results are therefore close to their limit. The reason is not known.
 - The app ended twice with code 0 while it was being measured with its panel open. The code ends only on **Exit**, or when its window closes without a notification icon, and somebody was using the computer at those times. In the next 42 starts, without input, it did not happen again. The cause is therefore probable, not proven. The measuring script now fails when the app ends early.
 - The macOS version changed and has not been compiled.
+
+**Commits.** `3ed0c76` feat: update by itself and read only what changed. `d4cd33a` build: optimize release builds across files. `49e4c27` test: hold the app to a performance budget. `4e54fb0` docs: record the automatic update and its evidence.
+
+## Phase 6: running agents
+
+**Goal.** Show which agents run now, since when and how sure that is, without reading anything private.
+
+**Done**
+
+- `process/` lists the programs on Windows, Linux and macOS and finds agents among them.
+- Each agent has a level: confirmed, probable or not identified. The [install locations](analysis/install-locations.md) decide.
+- Processes that started each other form one agent. A lookup finds the agent among the ancestors of a program. Phase 7 will use it as a hint.
+- All four interfaces show **Live agents** first, with the running time and the process identifier.
+- The search works only while a window is visible.
+- Tests, desktop tests and pictures use copies of a harmless program that waits. No agent is started.
+
+**Decisions.** [ADR 4](adr/0004-process-identity.md), refined, and [ADR 9](adr/0009-search-while-visible.md).
+
+**Files.** `AgentUsageMonitor/process/`, `platform/environment.*`, `ui/live.*`, the four interfaces, tests, benchmarks, capture and measuring tools.
+
+**Faults found and fixed before the commits**
+
+| Fault | Found by |
+| --- | --- |
+| Any folder named `extensions` in the profile could make a program a confirmed agent. | Independent review, run on Linux |
+| A program without a readable path was shown as probable. An impostor on macOS can remove its own file. | Independent review |
+| Any Python script named `aider` was probable when Aider was installed. | Independent review, run |
+| A program that replaced itself kept its old level. | Independent review, run |
+| A container could have its own file with the path of an agent. The first correction compared only the mount namespaces and could be avoided. | Independent review, two rounds, both run |
+| After the clock was set back, agents were missing on Windows. | Independent review |
+| A very long path made a program disappear. | Independent review, run |
+| The compact lists did not show the test mode note. | Independent review |
+| A window that changed while the app ended could start the search again. | Independent review |
+| A sure child process raised the level of its parent. | Reading the code |
+| The measuring tool did not show the panel that it wanted to measure. | A new check in the tool |
+
+The review reported 10 points in the first round and 6 in the second. Two stay as limits: macOS does not list the programs of other users, and a network folder that does not answer can delay the exit.
+
+**Tests.** Warnings were errors in the normal builds.
+
+| Check | Result |
+| --- | --- |
+| Windows, MSVC 19.52, WinUI and common controls | 121 of 121 each, WinUI desktop test passed |
+| Windows, MSVC 19.44, and address sanitizer | 121 of 121 each, no report |
+| Linux, g++ 14 | 117 of 117, desktop test passed |
+| Linux, clang 19, and clang 18 with libc++, both workers | 117 of 117 each |
+| Address and undefined behavior sanitizers | 117 of 117, no report |
+| Thread sanitizer | 116 of 117, no report. The container test was skipped. |
+| kqueue version on Linux | 15 of 15, four runs at once |
+| Deliberate faults | 45 of 45 noticed. One more, only visible on Windows, was noticed there. |
+| clang-tidy and cppcheck | No finding |
+| Python, release workflow, packages | 27 of 27, 9 of 9, Windows and Linux verified |
+
+The container test needs a system that lets users create namespaces. Elsewhere it is skipped.
+
+**Complexity.** The search grows linearly: 0.012, 0.12 and 1.6 ms for 500, 5,000 and 50,000 programs on Windows.
+
+**Security review**
+
+- The app reads the name, identifiers and start time of all programs, and the path of those with the name of an agent or a name that says nothing. The [source scan](../tools/check_layers.py) rejects calls for command lines, environments, windows and memory. It now also rejects the rights for them.
+- Windows needs only `PROCESS_QUERY_LIMITED_INFORMATION`. A refused program is shown as not identified and does not stop the search.
+- Paths stay inside the engine. The interface gets fixed names, numbers and levels.
+- Nothing is written, started, stopped or sent.
+
+**Pictures.** [Live agents](EVIDENCE.md).
+
+**Metrics.** Both versions ran in rotating order in one session.
+
+| Metric | 1.0.1 | Now |
+| --- | --- | --- |
+| WinUI size | 1,475,072 B | 1,548,288 B |
+| WinUI startup | 66 to 67 ms | 65 to 66 ms |
+| WinUI private memory | 78.2 to 78.9 MiB | 77.6 to 79.5 MiB |
+| Common-controls size | 1,362,432 B | 1,415,168 B |
+| Common-controls startup | 10.5 to 11.2 ms | 10.8 to 11.1 ms |
+| Common-controls private memory | 2.1 to 2.2 MiB | 2.1 MiB |
+| GTK size | 295,160 B | 326,992 B |
+| GTK startup | 51 to 52 ms | 52 to 53 ms |
+| GTK private memory | 50.3 to 50.4 MiB | 50.6 to 54.1 MiB |
+| Processor time per second, hidden | 0 ms | 0 ms |
+| Processor time per second, visible: WinUI, common controls, GTK | not measured | 2.1, 2.3 and 0.5 ms |
+
+**Limits**
+
+- An agent that starts and ends between two searches is not shown.
+- Gemini CLI and Aider run inside Node and Python. They are missing or not identified until hooks arrive in phase 7.
+- The states waiting, finished and failed exist in the data, but nothing sets them before phase 7.
+- The install locations come from documentation and package contents. No real agent was started to confirm them.
+- The macOS version has not been compiled here and has no picture.

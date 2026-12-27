@@ -14,23 +14,25 @@ Each operation that grows with its input has a limit for its growth and a limit 
 | Update a window | O(rows) | Compares each row once with the same row of the last report and changes only different values | `NativeList.UpdateChangesOnlyDifferentCells` |
 | Agent by number | O(1) | Index in a constant table | |
 | Watch the files | O(files) per check, constant memory | One watch per folder and file. A replaced folder gives back its old watch. | `FileEvents` |
+| Agent by executable name | O(log names) | Search in a sorted constant table | `AgentNames` |
+| Programs that run | O(P), at most 50,000 | One pass over the list of the system | `RealPrograms` |
+| Find agents in P programs | O(P + A log A) for A agents | One pass. Only the agents are indexed and sorted. | `AgentFinder`, benchmark `agentSearch` |
+| Location of a program | O(rules + folders), once per path while it runs | Constant rules, then a map of paths that are in use | `InstallLocations`, `AgentFinder` |
+| Parent chain | O(depth), at most 32 | An older parent is required, which excludes cycles | `AgentFinder` |
 
 These parts arrive in later phases with these budgets:
 
 | Operation | Budget | Phase |
 | --- | --- | --- |
-| Agent by executable name | O(log n) in a sorted constant table, or O(1) with a hash | 6 |
-| Process snapshot | O(P) to read, O(P) to index, O(1) per lookup | 6 |
-| Parent chain | O(depth) with a cycle check and a fixed limit | 6 |
 | Edit a hook configuration | O(n), one parse and one atomic write | 7 |
 | Token delta and adding an event to memory | O(1) | 9 |
 | History of a time range | O(log n + k) with an index, k results | 9 |
 
-**Audit for quadratic work.** Detection × sources is a constant table of six agents. Rows × agents is one pass over nested lists. Search folders × earlier folders was a linear search for duplicates and is now a set. The only quadratic path of 1.0.1, the Claude Code parser, went away in phase 4. Processes × names and events × history do not exist yet.
+**Audit for quadratic work.** Detection × sources is a constant table of six agents. Rows × agents is one pass over nested lists. Search folders × earlier folders was a linear search for duplicates and is now a set. The only quadratic path of 1.0.1, the Claude Code parser, went away in phase 4. Processes × names is one search in a sorted table per process. Events × history does not exist yet.
 
 ## Work while idle
 
-The app waits for file events. It also checks by itself, because Windows does not report a file that stays open. The check starts 2 seconds after a change and the pause doubles up to 30 seconds. After a check the app rests 50 times the processor time that the check used, which limits automatic work to about 2% of one processor. The rest is never longer than 30 seconds, so sources that need more than 0.6 seconds of processor time can use more. An app that has not been opened since its start does not check at all.
+The app waits for file events. It also checks by itself, because Windows does not report a file that stays open. The check starts 2 seconds after a change and the pause doubles up to 30 seconds. The search for running agents works only while a window is visible, every 2 to 6 seconds. See [ADR 9](../adr/0009-search-while-visible.md). After a check the app rests 50 times the processor time that the check used, which limits automatic work to about 2% of one processor. The rest is never longer than 30 seconds, so sources that need more than 0.6 seconds of processor time can use more. An app that has not been opened since its start does not check at all.
 
 A check still allocates memory for paths and texts. It runs at most once per second and usually every 30 seconds, so reusing these buffers would save nothing that can be measured.
 
@@ -57,17 +59,22 @@ Results of 2026-12-26 on the [reference computer](baseline.md). Times are median
 | Codex, 1,000,000 rows | 554 ms | 1,600 ms | 114 ms | 360 ms |
 | OpenCode, 100,000 rows | 81.6 ms | 240 ms | 25.7 ms | 80 ms |
 | Claude Code at the 4 MiB limit, 7,000 models | 16.8 ms | 45 ms | 6.05 ms | 18 ms |
-| Growth exponent, highest of six operations | 1.16 | 1.5 | 1.03 | 1.5 |
+| Find the running agents, 613 and 303 programs | 8.94 ms | 70 ms | 0.60 ms | 5 ms |
+| The same without the system's list, 5,000 programs | 0.113 ms | 0.8 ms | 0.105 ms | 0.4 ms |
+| Growth exponent, highest of seven operations | 1.16 | 1.5 | 1.03 | 1.5 |
 | Growth exponent of checking unchanged sources | 0.00 | 0.2 | -0.02 | 0.2 |
 
 | Opened app | WinUI | Limit | GTK | Limit |
 | --- | --- | --- | --- | --- |
-| Executable | 1,447,936 B | 2,500,000 B | 236,720 B | 1,000,000 B |
-| Startup | 113 ms | 360 ms | 61 ms | 180 ms |
-| Private memory | 96.2 MiB | 110 MiB | 59.1 MiB | 90 MiB |
-| Processor time in 30 s | 0 ms | 30 ms | 0 ms | 30 ms |
+| Executable | 1,548,288 B | 2,500,000 B | 326,992 B | 1,000,000 B |
+| Startup | 65 ms | 360 ms | 52 ms | 180 ms |
+| Private memory | 101.6 MiB | 110 MiB | 60.4 MiB | 90 MiB |
+| Processor time per second, hidden | 0 ms | 1 ms | 0 ms | 1 ms |
+| Processor time per second, visible | 2.1 ms | 10 ms | 0.5 ms | 5 ms |
 
-**The Windows computer was slower in the evening.** The same program needed 0.70 ms for the second row in the afternoon and 1.85 ms in the evening, and 9 and 18 ms for the Claude Code file. The reason is not known. These results are from the evening. Compare two versions only in the same session and in rotating order, as in the next table.
+This table and the two rows about running agents come from phase 6. In phase 5 the measuring tool did not answer as a tray while it waited, so GTK showed its full window instead of the panel. The tool now keeps answering and checks which window is visible.
+
+**The Windows computer was slower in the evening.** The same program needed 0.70 ms for the second row in the afternoon and 1.85 ms in the evening, and 9 and 18 ms for the Claude Code file. The reason is not known. In phase 6, late in the evening, it was fast again. The results above are from the slow session unless the text says otherwise. Compare two versions only in the same session and in rotating order, as in the next table.
 
 ## Compared with 1.0.1
 
