@@ -31,6 +31,35 @@ constexpr std::array settings{
     Option{SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0},
 };
 
+// Escapes everything except plain characters, so a file name cannot add parameters.
+std::u8string stillUri(std::u8string_view path) {
+    constexpr std::u8string_view plain =
+        u8"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/";
+    constexpr std::u8string_view digits = u8"0123456789abcdef";
+    std::u8string uri = u8"file://";
+    uri.reserve(uri.size() + path.size() * 3 + 16);
+#ifdef _WIN32
+    uri += u8'/';
+#endif
+    for (const auto character : path) {
+#ifdef _WIN32
+        // The colon can only belong to the drive.
+        if (character == u8'\\' || character == u8':') {
+            uri += character == u8':' ? u8':' : u8'/';
+            continue;
+        }
+#endif
+        if (plain.contains(character)) {
+            uri += character;
+        } else {
+            uri += u8'%';
+            uri += digits[character >> 4];
+            uri += digits[character & 0xf];
+        }
+    }
+    return uri += u8"?immutable=1";
+}
+
 } // namespace
 
 const std::error_category& category() noexcept {
@@ -38,17 +67,21 @@ const std::error_category& category() noexcept {
     return instance;
 }
 
-std::expected<Database, std::error_code> openForeign(const std::filesystem::path& file) {
+std::expected<Database, std::error_code> openForeign(const std::filesystem::path& file, Access access) {
     std::u8string path;
+    int flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW | SQLITE_OPEN_PRIVATECACHE;
     try {
         path = file.u8string();
+        if (access == Access::still) {
+            path = stillUri(path);
+            flags |= SQLITE_OPEN_URI;
+        }
     } catch (const std::system_error&) {
         // Windows allows names that are not valid UTF-16. SQLite cannot open them.
         return std::unexpected(error(SQLITE_CANTOPEN));
     }
     sqlite3* raw = nullptr;
-    const int opened = sqlite3_open_v2(reinterpret_cast<const char*>(path.c_str()), &raw,
-        SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW | SQLITE_OPEN_PRIVATECACHE, nullptr);
+    const int opened = sqlite3_open_v2(reinterpret_cast<const char*>(path.c_str()), &raw, flags, nullptr);
     // A failed open can still return a connection that must be closed.
     Database db(raw);
     if (opened != SQLITE_OK) return std::unexpected(error(opened));

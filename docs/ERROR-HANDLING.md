@@ -32,15 +32,17 @@ Exceptions are never used to leave a loop or to report bad input. The JSON reade
 | `readCacheFile`, `sqlite::openForeign`, `prepare`, `step` | Returns the reason, nothing stays open | `std::bad_alloc` |
 | `readClaude`, `readCodex`, `readOpenCode`, `readUsage` | Returns a `Status` and no numbers | `std::bad_alloc` |
 | `detectAgents`, `buildReport` | No partial value leaves the function | `std::bad_alloc` |
-| `Refresh::start` | Strong: the previous state is kept | `std::bad_alloc` |
-| `Refresh::poll` | A failed report becomes a message | `std::bad_alloc` |
-| `Refresh::stop` | Cannot fail, but waits for a blocked file operation | Never |
+| `Collector::read` | No partial value leaves the function, and the next call works | `std::bad_alloc` |
+| `Watcher::watch`, `Watcher::wait` | The files are still checked from time to time | `std::system_error`, `std::bad_alloc` |
+| `Updates::request` | Returns false when no thread can start | `std::bad_alloc` |
+| `Updates::take` | A failed report becomes a message | `std::bad_alloc` |
+| `Updates::stop` | Cannot fail, but waits for a blocked file operation | Never |
 | `displayList` | Basic: the list may be incomplete but works | `std::bad_alloc` |
 
 ## How it is checked
 
-- `tests/fault_test.cpp` fails each memory allocation in turn, in C++ and in SQLite, while reading, building a report and filling the Windows list. Each source must give its full answer or none, and nothing may leave memory or a handle behind.
-- `tests/platform_test.cpp` covers owners, both workers, error texts and `Refresh`.
+- `tests/fault_test.cpp` fails each memory allocation in turn, in C++ and in SQLite, while reading, collecting again, building a report and filling the Windows list. Each source must give its full answer or none, and nothing may leave memory or a handle behind.
+- `tests/platform_test.cpp` covers owners, both workers and error texts. `tests/updates_test.cpp` covers failed reads on the background thread.
 - After changing a failure path, break it on purpose in a copy and check that a test fails.
 - The address, undefined behavior and thread sanitizers run all tests on Linux, without the GTK interface. The MSVC address sanitizer runs them on Windows.
 - `.clang-tidy` treats every finding as an error and states why each disabled check is off.

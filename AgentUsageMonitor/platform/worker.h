@@ -1,7 +1,9 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <concepts>
+#include <cstdint>
 #include <memory>
 #include <thread>
 #include <utility>
@@ -72,5 +74,9 @@ using Worker = std::jthread;
 using StopToken = fallback::StopToken;
 using Worker = fallback::Worker;
 #endif
+
+// The time that the calling thread has used a processor. Waiting does not count. Zero when
+// the system cannot tell. O(1).
+[[nodiscard]] std::chrono::nanoseconds processorTime() noexcept;
 
 } // namespace aum

@@ -13,7 +13,6 @@ template<typename T>
 using Object = Unique<Closing<T*, g_object_unref>>;
 using Variant = Unique<Closing<GVariant*, g_variant_unref>>;
 using NodeInfo = Unique<Closing<GDBusNodeInfo*, g_dbus_node_info_unref>>;
-using Source = Unique<Closing<guint, g_source_remove>>;
 
 // Hands an object to a C callback, which must take it back exactly once.
 template<typename T>

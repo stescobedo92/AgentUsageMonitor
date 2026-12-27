@@ -41,11 +41,11 @@ flowchart TD
 | Expected: missing, locked, unsafe or malformed data | A typed result that the interface can explain |
 | Out of memory or a broken system call | An exception, caught at a thread, callback or program boundary |
 
-Each public function states its error policy, cost and thread safety in its header. The [error handling policy](ERROR-HANDLING.md) has the rules and guarantees.
+Each public function states its error policy, cost and thread safety in its header. The [error handling policy](ERROR-HANDLING.md) has the rules and guarantees. The [complexity budget](analysis/complexity-budget.md) has the limits for cost.
 
 ## Threads
 
-The interface thread never reads files. `Refresh` runs one report at a time on a worker and passes a finished value back. Workers share no mutable state with the interface. Closing the app asks the worker to stop and waits for it.
+The interface thread never reads files. `Updates` owns one background thread, which waits for a file change, a request or a time limit. It then reads the changed sources and passes a finished value back. The interface has no timer. The two threads share only the pending request and the newest report, behind one lock. Closing the app asks the thread to stop and waits for it.
 
 ## Decisions
 
@@ -56,3 +56,4 @@ The interface thread never reads files. `Refresh` runs one report at a time on a
 5. [What a hook may read](adr/0005-hook-input.md)
 6. [C++23 as the common language level](adr/0006-cxx23.md)
 7. [One owner per resource and one failure boundary](adr/0007-ownership-and-failures.md)
+8. [Watch the files, then verify with cheap checks](adr/0008-watch-and-verify.md)

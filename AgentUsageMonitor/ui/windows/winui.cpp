@@ -2,13 +2,14 @@
 #include "platform/error.h"
 #include "platform/resource.h"
 #include "tray.h"
-#include "ui/report.h"
+#include "ui/updates.h"
 #include "resource.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <set>
+#include <utility>
 
 #include <commctrl.h>
 #include <MddBootstrap.h>
@@ -89,6 +90,7 @@ struct View {
     Button refresh{nullptr};
     ResourceDictionary agentIcons{nullptr};
     bool compact{};
+    std::vector<Section> shown;
 
     void create(bool panel) {
         compact = panel;
@@ -191,28 +193,51 @@ struct View {
         }
     }
 
-    void render(const Report& report) const {
+    // Changes only the texts that differ, for a card that shows the same rows.
+    static void update(const FrameworkElement& card, const Section& data, const Section& old) {
+        const auto fields = child<Grid>(card, L"Metrics").Children();
+        for (uint32_t i = 0; i < fields.Size(); ++i) {
+            const auto& row = data.rows[i];
+            if (row == old.rows[i]) continue;
+            const auto texts = child<TextBlock>(fields.GetAt(i).as<FrameworkElement>(), L"Number").Inlines();
+            texts.GetAt(0).as<Documents::Run>().Text(to_hstring(row.amount));
+            texts.GetAt(1).as<Documents::Run>().Text(to_hstring("  " + row.unit));
+        }
+    }
+
+    void render(const Report& report) {
         summary.Text(to_hstring(compact && !report.sections.empty()
             ? "Updated at " + report.updated : report.summary));
+        refresh.IsEnabled(true);
         auto children = cards.Children();
         // Retain the actual controls (and keyboard focus) across normal refreshes.
-        bool reuse = compact && children.Size() == report.sections.size();
+        bool reuse = children.Size() == report.sections.size() && shown.size() == report.sections.size();
         std::set<hstring> expanded;
         if (compact) {
             for (uint32_t i = 0; i < children.Size(); ++i) {
                 auto toggle = children.GetAt(i).as<Expander>();
-                auto id = AutomationProperties::GetAutomationId(toggle);
-                reuse = reuse && id == to_hstring(report.sections[i].name);
                 if (toggle.IsExpanded()) {
-                    expanded.insert(id);
+                    expanded.insert(AutomationProperties::GetAutomationId(toggle));
                 }
             }
         }
+        for (auto i = 0uz; reuse && i < report.sections.size(); ++i) {
+            // Only a compact card can switch between numbers and a reason.
+            reuse = compact ? shown[i].name == report.sections[i].name : sameLayout(shown[i], report.sections[i]);
+        }
+        // After a failure below, the next report builds every card again.
+        const auto old = std::exchange(shown, {});
         if (!reuse) children.Clear();
         uint32_t index = 0;
         for (const auto& section : report.sections) {
             if (reuse) {
-                populate(children.GetAt(index++).as<Expander>(), section);
+                const auto card = children.GetAt(index).as<FrameworkElement>();
+                const auto& before = old[index++];
+                if (sameLayout(before, section)) {
+                    update(card, section, before);
+                } else {
+                    populate(card, section);
+                }
             } else if (compact) {
                 auto toggle = load<Expander>(IDR_EXPANDER);
                 const auto id = to_hstring(section.name);
@@ -226,7 +251,7 @@ struct View {
                 children.Append(card);
             }
         }
-        refresh.IsEnabled(true);
+        shown = report.sections;
     }
 };
 
@@ -241,18 +266,17 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     com_array<Markup::XmlnsDefinition> GetXmlnsDefinitions() { return types.GetXmlnsDefinitions(); }
     View full, panel;
     Tray tray;
-    Refresh scan;
-    Microsoft::UI::Dispatching::DispatcherQueueTimer timer{nullptr};
     Microsoft::UI::Dispatching::DispatcherQueueTimer dismissPanel{nullptr};
+    Microsoft::UI::Dispatching::DispatcherQueue queue{nullptr};
+    // Last, so that its thread ends before anything else.
+    Updates updates{[this] {
+        contain("report ready", [this] { queue.TryEnqueue([this] { display(); }); }, [] {});
+    }};
 
     // Every event handler runs through here. A failure shows a message instead of ending the app.
-    template<typename Work, typename Recover>
-    void react(const char* where, const Work& work, const Recover& recover) noexcept {
-        contain(where, [&] { translated(work); }, [&] { translated(recover); });
-    }
     template<typename Work>
     void react(const char* where, const Work& work) noexcept {
-        react(where, work, [this] { reportError(); });
+        contain(where, [&] { translated(work); }, [this] { translated([this] { reportError(); }); });
     }
 
     void reportError() {
@@ -262,16 +286,22 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         }
     }
 
-    void update() {
-        if (timer.IsRunning()) {
-            return;
-        }
-        if (!scan.start()) {
+    void display() noexcept {
+        react("display report", [this] {
+            if (const auto report = updates.take()) {
+                full.render(*report);
+                panel.render(*report);
+            }
+        });
+    }
+
+    void update(bool everything) {
+        if (!updates.request(everything)) {
             reportError();
             return;
         }
-        // First, so that a later failure cannot leave a finished report uncollected.
-        timer.Start();
+        // The shown numbers stay until new ones arrive.
+        if (!everything && !full.shown.empty()) return;
         for (auto* view : {&full, &panel}) {
             view->refresh.IsEnabled(false);
             view->summary.Text(L"Reading local data…");
@@ -285,7 +315,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             ShowWindow(handle(full.window), SW_RESTORE);
         }
         SetForegroundWindow(handle(full.window));
-        update();
+        update(false);
     }
 
     void showPanel() {
@@ -293,7 +323,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         panel.window.Activate();
         tray.showWidget(handle(panel.window));
         fitPanel();
-        update();
+        update(false);
     }
 
     void fitPanel() {
@@ -306,12 +336,11 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     }
 
     void quit() {
-        timer.Stop();
         dismissPanel.Stop();
         tray.detach();
         RemoveWindowSubclass(handle(full.window), messages, 1);
         // The framework does not promise to destroy this object before the process ends.
-        scan.stop();
+        updates.stop();
         Exit();
     }
 
@@ -364,23 +393,9 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         full.create(false);
         panel.create(true);
         panel.cards.SizeChanged([this](auto&&, auto&&) { react("panel size", [this] { fitPanel(); }); });
-        timer = full.window.DispatcherQueue().CreateTimer();
-        timer.Interval(60ms);
-        timer.Tick([this](auto&&, auto&&) {
-            react("display report", [this] {
-                if (auto snapshot = scan.poll()) {
-                    timer.Stop();
-                    full.render(*snapshot);
-                    panel.render(*snapshot);
-                }
-            }, [this] {
-                // A running timer would block every later refresh.
-                timer.Stop();
-                reportError();
-            });
-        });
+        queue = full.window.DispatcherQueue();
         for (auto* view : {&full, &panel}) {
-            view->refresh.Click([this](auto&&, auto&&) { react("refresh", [this] { update(); }); });
+            view->refresh.Click([this](auto&&, auto&&) { react("refresh", [this] { update(true); }); });
             child<Button>(view->root, L"Exit").Click([this](auto&&, auto&&) { react("exit", [this] { quit(); }); });
         }
         child<Button>(panel.root, L"Open").Click([this](auto&&, auto&&) { react("open", [this] { open(); }); });

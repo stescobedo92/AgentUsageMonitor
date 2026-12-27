@@ -1,11 +1,8 @@
 #include "ui/report.h"
-#include "collectors/readers.h"
-#include "platform/error.h"
 
+#include <algorithm>
 #include <array>
-#include <chrono>
 #include <ctime>
-#include <utility>
 
 namespace aum {
 namespace {
@@ -56,17 +53,16 @@ std::string Section::heading(bool compact) const {
     return title;
 }
 
-Report buildReport(const Locations& locations, const StopToken& stop) {
+Report present(const std::vector<Reading>& readings) {
     Report result;
     result.updated = localTime();
     std::size_t executables = 0;
     std::size_t measured = 0;
-    for (const auto& agent : detectAgents(locations, stop)) {
-        if (stop.stop_requested()) break;
-        const auto usage = readUsage(agent, stop);
-        executables += agent.executableFound;
-        measured += !usage.metrics.empty();
-        result.sections.push_back(present(agent, usage));
+    result.sections.reserve(readings.size());
+    for (const auto& reading : readings) {
+        executables += reading.agent.executableFound;
+        measured += !reading.usage.metrics.empty();
+        result.sections.push_back(present(reading.agent, reading.usage));
     }
     if (result.sections.empty()) {
         result.summary = "No agents or compatible data found on this device.";
@@ -78,45 +74,22 @@ Report buildReport(const Locations& locations, const StopToken& stop) {
     return result;
 }
 
-Refresh::Refresh() noexcept
-    : work_([](const StopToken& stop) { return buildReport(localLocations(), stop); }) {}
-
-bool Refresh::start() {
-    if (result_.valid() && !finished()) {
-        return false;
-    }
-    std::packaged_task<Report(StopToken)> task(work_);
-    auto result = task.get_future();
-    try {
-        worker_ = Worker(std::move(task));
-    } catch (const std::system_error&) {
-        logFailure("start reading");
-        return false;
-    }
-    result_ = std::move(result);
-    return true;
+Report buildReport(const Locations& locations, const StopToken& stop) {
+    return present(Collector(locations).read(true, stop));
 }
 
-void Refresh::stop() noexcept {
-    worker_ = {};
-    result_ = {};
+bool sameLayout(const Section& a, const Section& b) {
+    return a.name == b.name && a.source == b.source && a.note() == b.note() &&
+           std::ranges::equal(a.rows, b.rows, [](const Row& x, const Row& y) {
+               // Rows without a unit explain why there is no number.
+               return x.metric == y.metric && x.primary == y.primary && x.unit.empty() == y.unit.empty() &&
+                      (!x.unit.empty() || x.amount == y.amount);
+           });
 }
 
-bool Refresh::finished() const {
-    return result_.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
-}
-
-std::optional<Report> Refresh::poll() {
-    if (!result_.valid() || !finished()) {
-        return std::nullopt;
-    }
-    // This is the boundary of the worker thread, so nothing may pass.
-    try {
-        return result_.get();
-    } catch (...) {
-        logFailure("read local data");
-        return Report{"Unable to finish reading local data. Try refreshing.", {}, {}};
-    }
+bool sameLayout(const Report& a, const Report& b) {
+    return std::ranges::equal(a.sections, b.sections,
+                              [](const Section& x, const Section& y) { return sameLayout(x, y); });
 }
 
 } // namespace aum

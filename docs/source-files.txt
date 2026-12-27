@@ -4,6 +4,8 @@
 .gitignore
 AgentUsageMonitor/CMakeLists.txt
 AgentUsageMonitor/collectors/claude.cpp
+AgentUsageMonitor/collectors/collector.cpp
+AgentUsageMonitor/collectors/collector.h
 AgentUsageMonitor/collectors/detection.cpp
 AgentUsageMonitor/collectors/detection.h
 AgentUsageMonitor/collectors/readers.h
@@ -19,6 +21,9 @@ AgentUsageMonitor/platform/local_file.h
 AgentUsageMonitor/platform/resource.h
 AgentUsageMonitor/platform/sqlite.cpp
 AgentUsageMonitor/platform/sqlite.h
+AgentUsageMonitor/platform/watcher.cpp
+AgentUsageMonitor/platform/watcher.h
+AgentUsageMonitor/platform/worker.cpp
 AgentUsageMonitor/platform/worker.h
 AgentUsageMonitor/ui/icon.h
 AgentUsageMonitor/ui/linux/handles.h
@@ -28,6 +33,8 @@ AgentUsageMonitor/ui/linux/tray.h
 AgentUsageMonitor/ui/macos/main.mm
 AgentUsageMonitor/ui/report.cpp
 AgentUsageMonitor/ui/report.h
+AgentUsageMonitor/ui/updates.cpp
+AgentUsageMonitor/ui/updates.h
 AgentUsageMonitor/ui/windows/agent-icons.xaml
 AgentUsageMonitor/ui/windows/app.manifest
 AgentUsageMonitor/ui/windows/dashboard.xaml
@@ -67,6 +74,7 @@ docs/adr/0004-process-identity.md
 docs/adr/0005-hook-input.md
 docs/adr/0006-cxx23.md
 docs/adr/0007-ownership-and-failures.md
+docs/adr/0008-watch-and-verify.md
 docs/analysis/baseline.md
 docs/analysis/cpp23-feature-matrix.md
 docs/analysis/fusion-matrix.md
@@ -99,6 +107,7 @@ docs/screenshots/error-states/winui-unavailable-panel.png
 docs/screenshots/error-states/winui-unavailable-window.png
 docs/source-files.txt
 tests/CMakeLists.txt
+tests/collector_test.cpp
 tests/core_test.cpp
 tests/detection_test.cpp
 tests/fault_test.cpp
@@ -111,6 +120,7 @@ tests/platform_test.cpp
 tests/release_workflow.py
 tests/review_test.py
 tests/sqlite_test.cpp
+tests/updates_test.cpp
 tests/usage_test.cpp
 tests/windows_desktop.ps1
 tests/windows_test.cpp

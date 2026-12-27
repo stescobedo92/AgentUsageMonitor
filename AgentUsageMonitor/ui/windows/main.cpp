@@ -2,16 +2,19 @@
 #include "platform/error.h"
 #include "resource.h"
 #include "tray.h"
+#include "ui/updates.h"
 #ifdef AUM_WINUI
 #include "winui.h"
 #endif
 
 #include <commctrl.h>
 
+#include <utility>
+
 namespace {
 using namespace aum;
-constexpr UINT_PTR refreshTimer = 1;
 constexpr UINT rescale = WM_APP + 2;
+constexpr UINT reportReady = WM_APP + 3;
 
 class Monitor {
 public:
@@ -57,7 +60,9 @@ private:
     bool failed_ = false;
     Font titleFont_;
     Tray tray_;
-    Refresh refresh_;
+    std::optional<Report> shown_;
+    // Last, so that its thread ends before anything else.
+    Updates updates_{[this] { PostMessageW(window_, reportReady, 0, 0); }};
 
     void layout() const {
         RECT client{};
@@ -126,14 +131,28 @@ private:
         return FALSE;
     }
 
-    void display(const Report& report) const {
+    void display(Report report) {
+        // Empty after a failure, so the next report fills the lists again.
+        const auto before = std::exchange(shown_, std::nullopt);
+        const auto* heading = report.sections.empty() ? L"No local data" : L"Cumulative usage";
+        // Keeps the scroll position, the focus and the expanded groups.
+        if (before && sameLayout(*before, report)) {
+            updateList(list_, report, *before);
+            if (widget_) updateList(GetDlgItem(widget_, IDC_REPORT), report, *before);
+            SetDlgItemTextW(window_, IDC_SUMMARY, wide(report.summary).c_str());
+            if (widget_) SetDlgItemTextW(widget_, IDC_TITLE, heading);
+            shown_ = std::move(report);
+            return;
+        }
         const auto ok = displayList(list_, report, false);
+        bool complete = ok;
         SetDlgItemTextW(window_, IDC_SUMMARY, ok ? wide(report.summary).c_str() : L"Unable to display metrics.");
         if (widget_) {
             const auto shown = displayList(GetDlgItem(widget_, IDC_REPORT), report, true);
-            const auto* heading = report.sections.empty() ? L"No local data" : L"Cumulative usage";
             SetDlgItemTextW(widget_, IDC_TITLE, shown ? heading : L"Unable to display data");
+            complete = complete && shown;
         }
+        if (complete) shown_ = std::move(report);
     }
 
     void enableRefresh(bool enabled) const {
@@ -143,16 +162,13 @@ private:
         }
     }
 
-    void refresh() {
-        const auto button = GetDlgItem(window_, IDC_REFRESH);
-        if (!IsWindowEnabled(button)) {
-            return;
-        }
-        if (!SetTimer(window_, refreshTimer, 60, nullptr) || !refresh_.start()) {
-            KillTimer(window_, refreshTimer);
+    void refresh(bool everything) {
+        if (!updates_.request(everything)) {
             SetDlgItemTextW(window_, IDC_SUMMARY, L"Unable to start reading local data.");
             return;
         }
+        // The shown numbers stay until new ones arrive.
+        if (!everything && shown_) return;
         SetDlgItemTextW(window_, IDC_SUMMARY, L"Reading local data…");
         if (widget_) {
             SetDlgItemTextW(widget_, IDC_TITLE, L"Refreshing…");
@@ -176,7 +192,7 @@ private:
         }
         SetWindowPos(window_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         SetForegroundWindow(window_);
-        refresh();
+        refresh(false);
     }
 
     INT_PTR handle(UINT message, WPARAM w, LPARAM l) {
@@ -205,7 +221,6 @@ private:
             if (!tray_.available()) {
                 PostMessageW(window_, WM_COMMAND, IDC_OPEN, 0);
             }
-            refresh();
             return TRUE;
         case WM_SIZE:
             if (w != SIZE_MINIMIZED && list_) {
@@ -228,22 +243,16 @@ private:
                 {minimum.right - minimum.left, minimum.bottom - minimum.top};
             return TRUE;
         }
-        case WM_TIMER:
-            if (w == refreshTimer) {
-                if (auto report = refresh_.poll()) {
-                    KillTimer(window_, refreshTimer);
-                    display(*report);
-                    enableRefresh(true);
-                }
-                return TRUE;
-            }
-            break;
+        case reportReady:
+            enableRefresh(true);
+            if (auto report = updates_.take()) display(std::move(*report));
+            return TRUE;
         case Tray::notification:
             switch (tray_.handle(w, l)) {
             case Action::widget:
                 if (widget_) {
                     tray_.showWidget(widget_);
-                    refresh();
+                    refresh(false);
                 } else {
                     open();
                 }
@@ -256,7 +265,7 @@ private:
         case WM_COMMAND:
             switch (LOWORD(w)) {
             case IDC_OPEN: open(); return TRUE;
-            case IDC_REFRESH: refresh(); return TRUE;
+            case IDC_REFRESH: refresh(true); return TRUE;
             case IDC_LIMITS:
                 TaskDialog(window_, nullptr, L"Agent Usage Monitor", L"Sources and limits",
                            wide(limits).c_str(), TDCBF_OK_BUTTON, TD_INFORMATION_ICON, nullptr);
@@ -274,7 +283,6 @@ private:
             }
             return TRUE;
         case WM_DESTROY:
-            KillTimer(window_, refreshTimer);
             tray_.detach();
             PostQuitMessage(0);
             break;

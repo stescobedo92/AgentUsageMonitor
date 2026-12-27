@@ -121,6 +121,23 @@ bool populate(HWND list, const Report& report, bool compact, bool grouped) {
 }
 } // namespace
 
+void updateList(HWND list, const Report& report, const Report& shown) {
+    int index = 0;
+    for (auto i = 0uz; i < report.sections.size(); ++i) {
+        const auto& rows = report.sections[i].rows;
+        for (auto j = 0uz; j < rows.size(); ++j, ++index) {
+            const auto& old = shown.sections[i].rows[j];
+            // The macro uses its text after the statement that receives it, so it must not be temporary.
+            const auto change = [&](int column, const std::string& text) {
+                auto value = wide(text);
+                ListView_SetItemText(list, index, column, value.data());
+            };
+            if (rows[j].amount != old.amount) change(1, rows[j].amount);
+            if (rows[j].unit != old.unit) change(2, rows[j].unit);
+        }
+    }
+}
+
 bool displayList(HWND list, const Report& report, bool compact) {
     SendMessageW(list, WM_SETREDRAW, FALSE, 0);
     // Without this the list would stay frozen after a failure.

@@ -169,6 +169,10 @@ try {
     Write-Output 'Expand/collapse, independent headers and adaptive height OK'
     Invoke-MonitorButton $panel 'Open'
     Wait-MonitorState { [MonitorTest]::IsWindowVisible($main) -and (Test-MonitorText $main '3\s+sessions') } 'Missing detailed metric'
+    Set-Content -LiteralPath $cache -Encoding Ascii -Value '{"modelUsage":{"m":{"inputTokens":88,"outputTokens":9}},"totalSessions":3}'
+    Wait-MonitorState { Test-MonitorText $main '88\s+tokens' } 'A change did not appear by itself'
+    if (Test-MonitorText $main '251\s+tokens') { throw 'Stale data after an automatic update' }
+    Write-Output 'Automatic update OK'
     Set-Content -LiteralPath $cache -Encoding Ascii -Value '{"modelUsage":{"m":{"inputTokens":46,"outputTokens":7}}}'
     Invoke-MonitorButton $main 'Refresh'
     Wait-MonitorState { Test-MonitorText $main '46\s+tokens' } 'Refresh failed'

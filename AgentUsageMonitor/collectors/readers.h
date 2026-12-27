@@ -17,4 +17,9 @@ namespace aum {
 // O(n log n) in the file size. Limited to 4 MiB, 32 levels and 100,000 parser events.
 [[nodiscard]] Usage readClaude(const std::filesystem::path& file, const StopToken& stop = {});
 
+// Equal states mean equal counters, except for changes that are not settled yet. Never
+// parses the source. Nothing when the system refuses. O(1). Thread-safe.
+[[nodiscard]] std::optional<SourceState> databaseState(const std::filesystem::path& file);
+[[nodiscard]] std::optional<SourceState> cacheState(const std::filesystem::path& file);
+
 } // namespace aum

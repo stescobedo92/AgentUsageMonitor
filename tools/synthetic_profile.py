@@ -48,6 +48,14 @@ def write_opencode(root):
     database.close()
 
 
+def update(root):
+    """Change the counters of a full profile as if its agents had worked."""
+    write_claude(root, sessions=43, scale=2)
+    with sqlite3.connect(root / "state_5.sqlite") as database:
+        database.execute("INSERT INTO threads VALUES(20500)")
+    database.close()
+
+
 def create(root, scenario):
     root.mkdir(parents=True, exist_ok=True)
     if any(root.iterdir()):
@@ -79,8 +87,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--scenario", choices=SCENARIOS, default="full")
+    parser.add_argument("--update", action="store_true", help="change the counters of an existing full profile")
     options = parser.parse_args()
     target = options.directory.absolute()
+    if options.update:
+        if not (target / "bin" / "codex").is_file():
+            sys.exit("Only a profile created by this script can be updated")
+        update(target)
+        sys.exit()
     try:
         create(target, options.scenario)
     except (ValueError, OSError) as error:

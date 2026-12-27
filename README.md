@@ -21,7 +21,7 @@ On Windows, keep `Microsoft.WindowsAppRuntime.Bootstrap.dll` beside the EXE and 
 
 On macOS, Gatekeeper may block the app because it lacks a Developer ID signature and notarization.
 
-**No window at startup?** Look for the bar chart icon in the notification area or menu bar. Select it for the compact view or choose **Open window** from its menu. **Refresh** reads a new snapshot without adding it to the previous one. See the [usage guide](docs/USAGE.md) for controls and limitations.
+**No window at startup?** Look for the bar chart icon in the notification area or menu bar. Select it for the compact view or choose **Open window** from its menu. The app watches the counter files and updates by itself. **Refresh** reads everything again at once. See the [usage guide](docs/USAGE.md) for controls and limitations.
 
 ## Screenshots
 
@@ -71,7 +71,7 @@ Claude Code fields are `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `c
 
 The monitor looks for `codex`, `claude`, `opencode`, `gemini`, `copilot` and `aider` on absolute PATH entries and in `~/.local/bin`, `~/.opencode/bin` and `~/.npm-global/bin`. Unix also checks `/usr/local/bin`, `/usr/bin`, and on macOS `/opt/homebrew/bin`, requiring execute permission. Windows looks for EXE, CMD, BAT and PS1 files and checks the user npm and WinGet link directories. It skips network drives and UNC paths. Home means USERPROFILE on Windows and HOME on Unix. Source overrides must be absolute. An invalid override can make the source unavailable.
 
-Discovery uses file metadata and never executes agent programs. A same-named shim can be a false positive. Shell aliases, GUI-only installations and other profiles may be missed. Opening a view or refreshing starts a worker that reads fixed local data sources. The monitor has no upload, telemetry or account login. It does not query conversations, conversation titles, authentication files or API keys. SQLite can read pages containing adjacent fields and manage WAL sidecars. The JSON statistics file is parsed in memory. See [security boundaries](SECURITY.md) before using redirected or shared directories.
+Discovery uses file metadata and never executes agent programs. A same-named shim can be a false positive. Shell aliases, GUI-only installations and other profiles may be missed. A background thread watches the folders that directly contain a counter file and reads a source when it changed. It does not watch subfolders. The monitor has no upload, telemetry or account login. It does not query conversations, conversation titles, authentication files or API keys. SQLite can read pages containing adjacent fields. While an agent has its database open, SQLite can manage WAL sidecars. The JSON statistics file is parsed in memory. See [security boundaries](SECURITY.md) before using redirected or shared directories.
 
 ## Build and run
 

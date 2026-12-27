@@ -1,4 +1,5 @@
 // Fails each memory allocation in turn. A separate program because it replaces operator new.
+#include "collectors/collector.h"
 #include "fixture.h"
 #include "platform/error.h"
 #include "platform/sqlite.h"
@@ -7,8 +8,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <new>
+#include <thread>
+#include <utility>
 
 #ifdef _WIN32
 #include "ui/windows/list.h"
@@ -159,6 +163,37 @@ TEST_F(Faults, ReportNeverShowsAPartialNumber) {
         }
     });
     EXPECT_GT(places, 100);
+}
+
+TEST_F(Faults, CollectorRecoversAfterEveryFailure) {
+    // Old files, so their results are remembered.
+    std::this_thread::sleep_for(std::chrono::milliseconds(2100));
+    const auto handles = openHandles();
+    const auto places = failEach([&] {
+        Collector collector({{}, directory, directory, {}});
+        const auto failing = std::exchange(remaining, -1);
+        const auto first = collector.read(false);
+        remaining = failing;
+        std::vector<Reading> second;
+        try {
+            // Uses what the first read remembered, then replaces it.
+            second = collector.read(false);
+            second = collector.read(true);
+        } catch (const std::bad_alloc&) {
+            second.clear();
+        }
+        const auto left = std::exchange(remaining, -1);
+        for (const auto& [agent, usage, reused] : second) {
+            if (usage.status == Status::ready) EXPECT_FALSE(usage.metrics.empty());
+            else EXPECT_TRUE(usage.metrics.empty());
+        }
+        second = collector.read(false);
+        ASSERT_EQ(second.size(), first.size());
+        for (auto i = 0uz; i < first.size(); ++i) EXPECT_EQ(second[i].usage.metrics, first[i].usage.metrics);
+        remaining = left;
+    });
+    EXPECT_GT(places, 100);
+    EXPECT_EQ(openHandles(), handles);
 }
 
 TEST(FaultyBoundary, SurvivesWithoutMemory) {

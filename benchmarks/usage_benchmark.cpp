@@ -5,10 +5,13 @@
 #include <benchmark/benchmark.h>
 #include <sqlite3.h>
 
+#include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <memory>
 #include <random>
 #include <stdexcept>
+#include <thread>
 
 namespace {
 namespace fs = std::filesystem;
@@ -119,6 +122,47 @@ void detectionDirectories(benchmark::State& state) {
     state.SetComplexityN(state.range(0));
 }
 BENCHMARK(detectionDirectories)->Arg(10)->Arg(50)->Arg(200)->Unit(benchmark::kMillisecond)->Complexity(benchmark::oN);
+
+// The same search again while no folder changed.
+void detectionUnchanged(benchmark::State& state) {
+    const Scratch scratch;
+    aum::Locations locations;
+    for (std::int64_t i = 0; i < state.range(0); ++i) {
+        locations.searchPath.push_back(scratch.path() / std::to_string(i));
+        fs::create_directory(locations.searchPath.back());
+    }
+    // Recent folders are always searched again.
+    std::this_thread::sleep_for(std::chrono::milliseconds(2100));
+    aum::CommandSearch search;
+    benchmark::DoNotOptimize(aum::detectAgents(locations, search));
+    for (auto _ : state) benchmark::DoNotOptimize(aum::detectAgents(locations, search));
+    state.SetComplexityN(state.range(0));
+}
+BENCHMARK(detectionUnchanged)->Arg(10)->Arg(50)->Arg(200)->Unit(benchmark::kMillisecond)->Complexity(benchmark::oN);
+
+// What the automatic check costs while nothing changes. It must not depend on the rows.
+void unchangedSources(benchmark::State& state) {
+    const Scratch scratch;
+    createCodex(scratch.path(), state.range(0));
+    createOpenCode(scratch.path(), state.range(0));
+    createClaude(scratch.path(), 4);
+    aum::Locations locations{{}, scratch.path(), scratch.path(), scratch.path()};
+    for (int i = 0; i < 40; ++i) {
+        locations.searchPath.push_back(scratch.path() / std::to_string(i));
+        fs::create_directory(locations.searchPath.back());
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(2100));
+    aum::Collector collector(locations);
+    benchmark::DoNotOptimize(collector.read(false));
+    for (auto _ : state) {
+        const auto readings = collector.read(false);
+        if (readings.size() != 3 || !std::ranges::all_of(readings, &aum::Reading::reused)) {
+            state.SkipWithError("An unchanged source was read again");
+            break;
+        }
+    }
+}
+BENCHMARK(unchangedSources)->Arg(100)->Arg(100000)->Unit(benchmark::kMillisecond);
 
 // A complete refresh. The argument scales all three sources together.
 void fullReport(benchmark::State& state) {

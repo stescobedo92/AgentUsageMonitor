@@ -1,9 +1,11 @@
 #include "handles.h"
 #include "platform/error.h"
 #include "tray.h"
-#include "ui/report.h"
+#include "ui/updates.h"
 
 #include <gtk/gtk.h>
+
+#include <utility>
 
 namespace {
 using namespace aum;
@@ -31,10 +33,38 @@ struct View {
     GtkWidget* refresh{};
     GtkWidget* summary{};
     GtkWidget* content{};
+    // The labels of each row, in the order of the report.
+    struct Cells {
+        GtkWidget* amount{};
+        GtkWidget* unit{};
+    };
+    std::vector<Cells> cells;
+    std::optional<Report> shown;
 
-    void display(const Report& report, bool compact) const {
+    // Changes only the texts that differ. The windows keep their position and focus.
+    void update(const Report& report, const Report& before) const {
+        auto cell = cells.begin();
+        for (auto i = 0uz; i < report.sections.size(); ++i) {
+            for (auto j = 0uz; j < report.sections[i].rows.size(); ++j, ++cell) {
+                const auto& row = report.sections[i].rows[j];
+                const auto& old = before.sections[i].rows[j];
+                if (row.amount != old.amount) gtk_label_set_text(GTK_LABEL(cell->amount), row.amount.c_str());
+                if (row.unit != old.unit && cell->unit) gtk_label_set_text(GTK_LABEL(cell->unit), row.unit.c_str());
+            }
+        }
+    }
+
+    void display(const Report& report, bool compact) {
         gtk_label_set_text(GTK_LABEL(summary), report.summary.c_str());
         gtk_widget_set_visible(summary, !compact || report.sections.empty());
+        // Empty after a failure, so the next report builds every row again.
+        const auto before = std::exchange(shown, std::nullopt);
+        if (before && sameLayout(*before, report)) {
+            update(report, *before);
+            shown = report;
+            return;
+        }
+        cells.clear();
         while (auto* child = gtk_widget_get_first_child(content)) {
             gtk_box_remove(GTK_BOX(content), child);
         }
@@ -56,17 +86,20 @@ struct View {
                 gtk_label_set_selectable(GTK_LABEL(value), true);
                 gtk_widget_add_css_class(value, "numeric");
                 append(row, value);
+                GtkWidget* unit = nullptr;
                 if (!item.unit.empty()) {
-                    auto* unit = label(item.unit.c_str());
+                    unit = label(item.unit.c_str());
                     gtk_label_set_width_chars(GTK_LABEL(unit), 11);
                     gtk_widget_add_css_class(unit, "dim-label");
                     append(row, unit);
                 }
+                cells.push_back({value, unit});
                 gtk_list_box_append(GTK_LIST_BOX(list), row);
             }
             gtk_widget_set_margin_bottom(list, compact ? 4 : 10);
             append(content, list);
         }
+        shown = report;
     }
 };
 
@@ -95,13 +128,13 @@ public:
 
     void showWidget() noexcept override {
         gtk_window_present(widget_.window);
-        refresh();
+        refresh(false);
     }
 
     void open() noexcept override {
         gtk_widget_set_visible(GTK_WIDGET(widget_.window), false);
         gtk_window_present(full_.window);
-        refresh();
+        refresh(false);
     }
 
     void quit() noexcept override {
@@ -113,7 +146,6 @@ private:
     View full_, widget_;
     GtkWidget* status_{};
     std::unique_ptr<Tray> tray_;
-    Source timer_;
     bool hasTray_{};
 
     // Uses only GTK, which does not throw, so it is safe after any failure.
@@ -125,41 +157,30 @@ private:
         }
     }
 
-    void refresh() noexcept {
-        if (timer_) {
-            return;
-        }
+    void refresh(bool everything) noexcept {
         bool started = false;
-        contain("start refresh", [&] { started = scan_.start(); }, [] {});
+        contain("start refresh", [&] { started = updates_.request(everything); }, [] {});
         if (!started) {
             fail("Unable to start reading local data. Try refreshing.");
             return;
         }
+        // The shown numbers stay until new ones arrive.
+        if (!everything && full_.shown) return;
         for (auto* view : {&full_, &widget_}) {
             gtk_widget_set_sensitive(view->refresh, false);
             gtk_label_set_text(GTK_LABEL(view->summary), "Reading local data…");
         }
-        timer_.reset(g_timeout_add(60, [](gpointer data) -> gboolean {
-            return static_cast<Monitor*>(data)->collect();
-        }, this));
     }
 
-    // Tells GLib whether to call again.
-    gboolean collect() noexcept {
-        bool finished = true;
-        contain("display report", [&] {
-            const auto report = scan_.poll();
-            finished = report.has_value();
+    void collect() noexcept {
+        contain("display report", [this] {
+            const auto report = updates_.take();
             if (!report) return;
             full_.display(*report, false);
             widget_.display(*report, true);
             gtk_widget_set_sensitive(full_.refresh, true);
             gtk_widget_set_sensitive(widget_.refresh, true);
         }, [this] { fail("Unable to display usage. Try refreshing."); });
-        if (!finished) return G_SOURCE_CONTINUE;
-        // GLib removes the source itself after this result.
-        static_cast<void>(timer_.release());
-        return G_SOURCE_REMOVE;
     }
 
     void create(View& view, bool compact) noexcept {
@@ -170,7 +191,7 @@ private:
         gtk_window_set_titlebar(view.window, GTK_WIDGET(header));
         view.refresh = gtk_button_new_from_icon_name("view-refresh-symbolic");
         gtk_widget_set_tooltip_text(view.refresh, "Refresh");
-        g_signal_connect_swapped(view.refresh, "clicked", G_CALLBACK(+[](Monitor* m) { m->refresh(); }), this);
+        g_signal_connect_swapped(view.refresh, "clicked", G_CALLBACK(+[](Monitor* m) { m->refresh(true); }), this);
         gtk_header_bar_pack_start(header, view.refresh);
 
         auto* body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
@@ -225,7 +246,16 @@ private:
         }), this);
     }
 
-    Refresh scan_;
+    // Runs on the background thread. GLib calls back on the thread of the interface.
+    void reportReady() noexcept {
+        g_idle_add([](gpointer data) -> gboolean {
+            static_cast<Monitor*>(data)->collect();
+            return G_SOURCE_REMOVE;
+        }, this);
+    }
+
+    // Last, so that its thread ends before anything else.
+    Updates updates_{[this] { reportReady(); }};
 };
 } // namespace
 

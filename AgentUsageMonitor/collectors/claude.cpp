@@ -150,6 +150,10 @@ private:
 };
 } // namespace
 
+std::optional<SourceState> cacheState(const std::filesystem::path& file) {
+    return fileState(file).transform([](const FileState& state) { return SourceState{{state}, {}}; });
+}
+
 Usage readClaude(const std::filesystem::path& file, const StopToken& stop) {
     if (const auto status = sourceStatus(file); status != Status::ready) return Usage{status};
     const auto contents = readCacheFile(file);

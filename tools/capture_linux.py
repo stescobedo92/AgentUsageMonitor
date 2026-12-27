@@ -78,6 +78,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--scenario", choices=synthetic_profile.SCENARIOS, default="full")
     parser.add_argument("--prefix", default="")
+    parser.add_argument("--update", action="store_true",
+                        help="also change the counters and save the window again without using it")
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=True)
 
@@ -102,6 +104,10 @@ def main():
             menu = dbus.Interface(bus.get_object(sender, "/MenuBar"), "com.canonical.dbusmenu")
             menu.Event(2, "clicked", dbus.Int32(0, variant_level=1), 0)
             save("Agent Usage Monitor", options.output / f"{options.prefix}window.png")
+            if options.update:
+                synthetic_profile.update(profile)
+                time.sleep(3)
+                save("Agent Usage Monitor", options.output / f"{options.prefix}window-updated.png")
         finally:
             app.terminate()
             app.wait(5)

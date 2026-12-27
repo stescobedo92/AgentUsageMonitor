@@ -6,10 +6,14 @@ add_library(aum_core STATIC
     platform/error.cpp
     platform/local_file.cpp
     platform/sqlite.cpp
+    platform/watcher.cpp
+    platform/worker.cpp
+    collectors/collector.cpp
     collectors/detection.cpp
     collectors/claude.cpp
     collectors/sqlite_usage.cpp
     ui/report.cpp
+    ui/updates.cpp
 )
 aum_defaults(aum_core)
 target_include_directories(aum_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

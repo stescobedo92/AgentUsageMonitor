@@ -7,7 +7,9 @@ param(
     [Parameter(Mandatory)][string]$Output,
     [ValidateSet('full', 'partial', 'unavailable', 'empty')][string]$Scenario = 'full',
     [ValidateSet('winui', 'classic')][string]$Interface = 'winui',
-    [string]$Prefix = ''
+    [string]$Prefix = '',
+    # Also change the counters and save the window again without using it.
+    [switch]$Update
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -139,6 +141,12 @@ try {
     Wait-Until { [Capture]::IsWindowVisible($main) } 'The main window did not open'
     Start-Sleep -Milliseconds 600
     Save-Window $main 'window'
+    if ($Update) {
+        python (Join-Path $PSScriptRoot 'synthetic_profile.py') $directory --update
+        if ($LASTEXITCODE) { throw 'Unable to change the synthetic profile' }
+        Start-Sleep -Seconds 3
+        Save-Window $main 'window-updated'
+    }
 } finally {
     if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit() }
     # The directory was created above with a random name and synthetic files only.

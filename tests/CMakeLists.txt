@@ -1,5 +1,6 @@
 find_package(GTest CONFIG REQUIRED)
-add_executable(usage_tests core_test.cpp detection_test.cpp platform_test.cpp usage_test.cpp sqlite_test.cpp)
+add_executable(usage_tests collector_test.cpp core_test.cpp detection_test.cpp platform_test.cpp sqlite_test.cpp
+    updates_test.cpp usage_test.cpp)
 aum_defaults(usage_tests)
 target_link_libraries(usage_tests PRIVATE aum_core GTest::gtest_main unofficial::sqlite3::sqlite3)
 if(WIN32 AND AUM_BUILD_GUI)

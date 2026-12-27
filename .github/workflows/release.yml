@@ -68,7 +68,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++-14 libgtk-4-dev pkg-config ninja-build \
-            dbus-daemon xvfb xauth xdotool python3-dbus python3-gi python3-yaml
+            dbus-daemon xvfb xauth xdotool imagemagick python3-dbus python3-gi python3-yaml
 
       - name: Test release gates offline
         if: runner.os == 'Linux'

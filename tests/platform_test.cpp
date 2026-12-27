@@ -2,7 +2,6 @@
 #include "platform/error.h"
 #include "platform/resource.h"
 #include "platform/sqlite.h"
-#include "ui/report.h"
 
 #include <chrono>
 #include <future>
@@ -157,59 +156,6 @@ TEST(Failures, SystemCodesMapToPortableConditions) {
     // The standard category already describes plain Win32 codes.
     EXPECT_EQ(std::error_code(ERROR_FILE_NOT_FOUND, std::system_category()), std::errc::no_such_file_or_directory);
 #endif
-}
-
-std::optional<Report> waitFor(Refresh& refresh) {
-    for (int i = 0; i < 5000; ++i) {
-        if (auto report = refresh.poll()) return report;
-        std::this_thread::sleep_for(1ms);
-    }
-    return std::nullopt;
-}
-
-TEST(BackgroundRefresh, FailureBecomesASafeMessageAndCanBeRetried) {
-    Refresh refresh(+[](const StopToken&) -> Report { throw std::runtime_error("private detail"); });
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        ASSERT_TRUE(refresh.start());
-        const auto report = waitFor(refresh);
-        ASSERT_TRUE(report);
-        EXPECT_EQ(report->summary, "Unable to finish reading local data. Try refreshing.");
-        EXPECT_TRUE(report->sections.empty());
-        EXPECT_FALSE(refresh.poll());
-    }
-}
-
-TEST(BackgroundRefresh, OnlyOneRunsAndClosingStopsIt) {
-    static std::atomic<int> stopped;
-    stopped = 0;
-    {
-        Refresh refresh(+[](const StopToken& stop) {
-            while (!stop.stop_requested()) std::this_thread::sleep_for(1ms);
-            ++stopped;
-            return Report{};
-        });
-        ASSERT_TRUE(refresh.start());
-        EXPECT_FALSE(refresh.start());
-        EXPECT_FALSE(refresh.poll());
-        refresh.stop();
-        EXPECT_EQ(stopped, 1);
-        EXPECT_FALSE(refresh.poll());
-        ASSERT_TRUE(refresh.start());
-    }
-    EXPECT_EQ(stopped, 2);
-}
-
-TEST(BackgroundRefresh, UncollectedReportDoesNotBlockTheNext) {
-    static std::atomic<int> runs;
-    runs = 0;
-    Refresh refresh(+[](const StopToken&) { return Report{std::to_string(++runs), {}, {}}; });
-    ASSERT_TRUE(refresh.start());
-    bool restarted = false;
-    for (int i = 0; i < 5000 && !(restarted = refresh.start()); ++i) std::this_thread::sleep_for(1ms);
-    ASSERT_TRUE(restarted);
-    const auto report = waitFor(refresh);
-    ASSERT_TRUE(report);
-    EXPECT_EQ(report->summary, "2");
 }
 
 } // namespace

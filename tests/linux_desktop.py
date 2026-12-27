@@ -46,6 +46,24 @@ def wait(check):
     raise AssertionError("The desktop did not reach the expected state")
 
 
+def rows(name):
+    """Return the pixels below the summary, which contains the time."""
+    window = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--name', '^' + name + '$'], text=True)
+    return subprocess.check_output(['import', '-window', window.split()[0], '-crop', '700x300+0+140', '-strip', 'rgb:-'])
+
+
+def check_automatic_update(cache, file):
+    name = 'Agent Usage Monitor'
+    time.sleep(1.5)
+    before = rows(name)
+    time.sleep(1.5)
+    assert rows(name) == before, 'The window changed without new data'
+    cache['modelUsage']['sample']['inputTokens'] = 888
+    file.write_text(json.dumps(cache), encoding='utf8')
+    wait(lambda: rows(name) != before)
+    print('Automatic update OK')
+
+
 def check_tray(process, host):
     wait(lambda: host.item is not None)
     time.sleep(0.35)
@@ -95,6 +113,7 @@ with tempfile.TemporaryDirectory() as home:
             else:
                 wait(lambda: visible('Agent Usage Monitor'))
                 print('Fallback without watcher OK')
+                check_automatic_update(cache, Path(home) / 'stats-cache.json')
         finally:
             if app.poll() is None:
                 app.terminate()

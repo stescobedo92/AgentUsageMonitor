@@ -7,9 +7,12 @@
 #include <chrono>
 #include <limits>
 #include <span>
+#include <thread>
+#include <tuple>
 
 namespace aum {
 namespace {
+namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 using Failure = std::unexpected<std::error_code>;
 
@@ -28,6 +31,19 @@ struct Query {
     std::string_view table;
     std::span<const Column> columns;
 };
+
+// Positions in the documented file formats of SQLite.
+constexpr std::uint64_t headerStart = 16;
+constexpr auto headerBytes = 16uz;  // Contains the log mode and the change counter
+constexpr auto indexBytes = 48uz;   // Contains the transaction counter of log mode
+constexpr auto writeVersion = 18 - headerStart;
+constexpr std::byte logMode{2};
+
+fs::path sidecar(const fs::path& file, const char* suffix) {
+    auto path = file;
+    path += suffix;
+    return path;
+}
 
 struct Deadline {
     Clock::time_point at;
@@ -157,23 +173,14 @@ Usage sumCounters(sqlite3* db, Query& query) {
     return result;
 }
 
-Usage readDatabase(const std::filesystem::path& file, Query query, const StopToken& stop) {
-    if (const auto status = sourceStatus(file); status != Status::ready) return Usage{status};
-    for (const char* suffix : {"-wal", "-shm", "-journal"}) {
-        auto sidecar = file;
-        sidecar += suffix;
-        if (sourceStatus(sidecar) == Status::inaccessible) return Usage{Status::inaccessible};
-    }
-    if (stop.stop_requested()) return Usage{Status::inaccessible};
-    // Declared before the connection, which can call back until it is closed.
-    Deadline deadline{Clock::now() + std::chrono::seconds(3), stop};
-    const auto db = sqlite::openForeign(file);
+Usage readSnapshot(const fs::path& file, Query query, const Deadline& deadline, sqlite::Access access) {
+    const auto db = sqlite::openForeign(file, access);
     if (!db) return Usage{Status::inaccessible};
     sqlite3_busy_timeout(db->get(), 150);
     sqlite3_progress_handler(db->get(), 1000, [](void* data) -> int {
         const auto& limit = *static_cast<const Deadline*>(data);
         return limit.stop.stop_requested() || Clock::now() >= limit.at;
-    }, &deadline);
+    }, const_cast<Deadline*>(&deadline)); // NOLINT(cppcoreguidelines-pro-type-const-cast)
 
     // Keep schema validation and aggregation on a single read snapshot.
     // Closing this read-only connection releases the transaction.
@@ -193,7 +200,64 @@ Usage readDatabase(const std::filesystem::path& file, Query query, const StopTok
     return sumCounters(db->get(), query);
 }
 
+// In log mode with nothing in the log, everything is in the main file. A normal connection
+// would still create the log and its index in the folder of the agent.
+bool isStill(const SourceState& state) {
+    const auto& [main, log, journal] = state.files;
+    return main != FileState{} && state.counters[writeVersion] == logMode && log.size == 0 && journal == FileState{};
+}
+
+// The state of a database that can be read without locks. Waits about 2 seconds after a change,
+// because a change that follows within the precision of file times could go unnoticed.
+std::optional<SourceState> stillState(const fs::path& file, const StopToken& stop) {
+    const auto state = databaseState(file);
+    if (!state || !isStill(*state)) return std::nullopt;
+    for (int attempt = 0; attempt < 50 && !stop.stop_requested(); ++attempt) {
+        if (std::ranges::all_of(state->files, settled)) return state;
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        // Another change means that a program is at work, so waiting is pointless.
+        if (databaseState(file) != state) break;
+    }
+    return std::nullopt;
+}
+
+Usage readDatabase(const fs::path& file, const Query& query, const StopToken& stop) {
+    if (const auto status = sourceStatus(file); status != Status::ready) return Usage{status};
+    for (const char* suffix : {"-wal", "-shm", "-journal"}) {
+        if (sourceStatus(sidecar(file, suffix)) == Status::inaccessible) return Usage{Status::inaccessible};
+    }
+    const auto before = stillState(file, stop);
+    if (stop.stop_requested()) return Usage{Status::inaccessible};
+    const Deadline deadline{Clock::now() + std::chrono::seconds(3), stop};
+    if (before) {
+        auto usage = readSnapshot(file, query, deadline, sqlite::Access::still);
+        // Without locks, the result is only valid if no program wrote in the meantime.
+        if (databaseState(file) == before) return usage;
+    }
+    return readSnapshot(file, query, deadline, sqlite::Access::shared);
+}
+
 } // namespace
+
+std::optional<SourceState> databaseState(const fs::path& file) {
+    SourceState state;
+    const std::array paths{file, sidecar(file, "-wal"), sidecar(file, "-journal")};
+    for (auto i = 0uz; i < paths.size(); ++i) {
+        const auto entry = fileState(paths[i]);
+        if (!entry) return std::nullopt;
+        state.files[i] = *entry;
+    }
+    const std::span counters(state.counters);
+    static_assert(headerBytes + indexBytes == std::tuple_size_v<decltype(state.counters)>);
+    if (state.files[0].size && readPart(file, headerStart, counters.first(headerBytes)) != headerBytes) {
+        return std::nullopt;
+    }
+    // A commit can reuse space in the log without changing its size. The index counts them all.
+    if (state.files[1].size) {
+        static_cast<void>(readPart(sidecar(file, "-shm"), 0, counters.last(indexBytes)));
+    }
+    return state;
+}
 
 Usage readCodex(const std::filesystem::path& file, const StopToken& stop) {
     return readDatabase(file, {"threads", codex}, stop);

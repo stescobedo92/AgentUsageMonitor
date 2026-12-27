@@ -1,10 +1,11 @@
 #import <AppKit/AppKit.h>
 
 #include "platform/error.h"
-#include "ui/report.h"
+#include "ui/updates.h"
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -109,8 +110,7 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
     self.view = view;
 }
 
-- (void)displayReport:(const aum::Report&)report {
-    // Built aside, so that a failure leaves the rows that the table already counted.
+- (std::vector<Line>)linesFrom:(const aum::Report&)report {
     std::vector<Line> lines;
     for (const auto& section : report.sections) {
         lines.push_back({true, {section.heading(self.compact), "", ""}});
@@ -121,8 +121,27 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
             lines.push_back({false, {row.metric, row.amount, row.unit}});
         }
     }
-    _lines = std::move(lines);
-    [self.table reloadData];
+    return lines;
+}
+
+- (void)displayReport:(const aum::Report&)report {
+    // Built aside, so that a failure leaves the rows that the table already counted.
+    auto lines = [self linesFrom:report];
+    // Keeps the scroll position and the selection when only numbers differ.
+    const bool sameRows = std::equal(lines.begin(), lines.end(), _lines.begin(), _lines.end(),
+        [](const Line& a, const Line& b) { return a.heading == b.heading && a.columns[0] == b.columns[0]; });
+    if (sameRows) {
+        NSMutableIndexSet* changed = [NSMutableIndexSet indexSet];
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (lines[i].columns != _lines[i].columns) [changed addIndex:i];
+        }
+        _lines = std::move(lines);
+        NSRange columns = NSMakeRange(0, self.table.tableColumns.count);
+        [self.table reloadDataForRowIndexes:changed columnIndexes:[NSIndexSet indexSetWithIndexesInRange:columns]];
+    } else {
+        _lines = std::move(lines);
+        [self.table reloadData];
+    }
     self.summary.stringValue = stringFrom(report.summary);
     self.refreshButton.enabled = YES;
 }
@@ -162,11 +181,17 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
     NSPopover* _popover;
     ReportController* _full;
     ReportController* _compact;
-    NSTimer* _timer;
-    aum::Refresh _scan;
+    BOOL _displayed;
+    std::unique_ptr<aum::Updates> _updates;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
+    __weak Monitor* weakSelf = self;
+    aum::contain("start", [&] {
+        _updates = std::make_unique<aum::Updates>([weakSelf] {
+            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf collect]; });
+        });
+    }, [] {});
     NSMenu* menu = [NSMenu new];
     NSMenuItem* root = [NSMenuItem new];
     [menu addItem:root];
@@ -235,7 +260,7 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
         return;
     }
     [_popover showRelativeToRect:_item.button.bounds ofView:_item.button preferredEdge:NSRectEdgeMinY];
-    [self refresh:nil];
+    [self update:NO];
 }
 
 - (void)open:(id)sender {
@@ -247,7 +272,7 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
         [NSApp activateIgnoringOtherApps:YES];
     }
     [_window makeKeyAndOrderFront:nil];
-    [self refresh:nil];
+    [self update:NO];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication*)app hasVisibleWindows:(BOOL)flag {
@@ -266,33 +291,31 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 }
 
 - (void)refresh:(id)sender {
-    if (_timer) return;
+    [self update:YES];
+}
+
+- (void)update:(BOOL)everything {
     bool started = false;
-    aum::contain("start refresh", [&] { started = _scan.start(); }, [] {});
+    aum::contain("start refresh", [&] { started = _updates && _updates->request(everything); }, [] {});
     if (!started) {
         [self fail:@"Unable to start reading local data. Try refreshing."];
         return;
     }
+    // The shown numbers stay until new ones arrive.
+    if (!everything && _displayed) return;
     _full.refreshButton.enabled = _compact.refreshButton.enabled = NO;
     _full.summary.stringValue = _compact.summary.stringValue = @"Reading local data…";
-    _timer = [NSTimer scheduledTimerWithTimeInterval:0.06 target:self selector:@selector(poll:)
-                                            userInfo:nil repeats:YES];
 }
 
-- (void)poll:(NSTimer*)timer {
+- (void)collect {
     // The run loop must not see an exception.
     aum::contain("display report", [&] {
-        if (const auto result = _scan.poll()) {
-            [timer invalidate];
-            _timer = nil;
-            [_full displayReport:*result];
-            [_compact displayReport:*result];
+        if (const auto report = _updates->take()) {
+            [_full displayReport:*report];
+            [_compact displayReport:*report];
+            _displayed = !report->sections.empty();
         }
-    }, [&] {
-        [timer invalidate];
-        _timer = nil;
-        [self fail:@"Unable to display usage. Try refreshing."];
-    });
+    }, [&] { [self fail:@"Unable to display usage. Try refreshing."]; });
 }
 
 - (void)fail:(NSString*)message {
@@ -308,9 +331,8 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 }
 
 - (void)applicationWillTerminate:(NSNotification*)notification {
-    [_timer invalidate];
     // AppKit ends the process without returning to main.
-    _scan.stop();
+    if (_updates) _updates->stop();
     if (_item) [NSStatusBar.systemStatusBar removeStatusItem:_item];
 }
 @end
