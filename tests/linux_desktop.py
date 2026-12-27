@@ -1,4 +1,7 @@
-"""Run with dbus-run-session and xvfb-run in an isolated session."""
+"""Run with dbus-run-session and xvfb-run in an isolated session.
+
+Arguments: the app and, to test the live view, the built waiting_program.
+"""
 import json
 import os
 import subprocess
@@ -11,6 +14,9 @@ import dbus
 import dbus.mainloop.glib
 import dbus.service
 from gi.repository import GLib
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
+import synthetic_agents
 
 
 dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
@@ -37,7 +43,7 @@ def visible(name):
 
 
 def wait(check):
-    limit = time.monotonic() + 7
+    limit = time.monotonic() + 10
     while time.monotonic() < limit:
         GLib.MainContext.default().iteration(False)
         if check():
@@ -62,6 +68,15 @@ def check_automatic_update(cache, file):
     file.write_text(json.dumps(cache), encoding='utf8')
     wait(lambda: rows(name) != before)
     print('Automatic update OK')
+
+
+def check_live_agents(agents):
+    name = 'Agent Usage Monitor'
+    before = rows(name)
+    with agents:
+        wait(lambda: rows(name) != before)
+    wait(lambda: rows(name) == before)
+    print('Live agents OK')
 
 
 def check_tray(process, host):
@@ -98,9 +113,12 @@ def check_tray(process, host):
 with tempfile.TemporaryDirectory() as home:
     os.environ.update(HOME=home, XDG_DATA_HOME=home, CLAUDE_CONFIG_DIR=home, CODEX_HOME=home,
                       CODEX_SQLITE_HOME=home, GSETTINGS_BACKEND='memory', GDK_BACKEND='x11',
-                      GSK_RENDERER='cairo', GTK_A11Y='none')
+                      GSK_RENDERER='cairo', GTK_A11Y='none', AUM_TEST_ROOT=str(os.getpid()))
     cache = {'modelUsage': {'sample': {'inputTokens': 250, 'outputTokens': 60}}}
     (Path(home) / 'stats-cache.json').write_text(json.dumps(cache), encoding='utf8')
+    # Installed first, because the app also shows which commands exist.
+    agents = (synthetic_agents.Agents(Path(sys.argv[2]).resolve(strict=True), home, home, only='claude')
+              if len(sys.argv) > 2 else None)
     for enabled in (False, True):
         if enabled:
             owner = dbus.service.BusName(watcher, bus)
@@ -114,6 +132,8 @@ with tempfile.TemporaryDirectory() as home:
                 wait(lambda: visible('Agent Usage Monitor'))
                 print('Fallback without watcher OK')
                 check_automatic_update(cache, Path(home) / 'stats-cache.json')
+                if agents:
+                    check_live_agents(agents)
         finally:
             if app.poll() is None:
                 app.terminate()

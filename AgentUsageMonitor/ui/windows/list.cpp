@@ -28,7 +28,7 @@ void setupList(HWND list) {
     SetWindowTheme(list, L"Explorer", nullptr);
     ListView_SetExtendedListViewStyle(list, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_LABELTIP);
     int index = 0;
-    for (const auto* name : {L"Metric", L"Total", L"Unit"}) {
+    for (const auto* name : {L"Metric", L"Value", L"Unit"}) {
         LVCOLUMNW column{};
         column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
         // The control copies the text and does not write to it.
@@ -87,7 +87,7 @@ bool populate(HWND list, const Report& report, bool compact, bool grouped) {
             group.pszHeader = heading.data();
             group.stateMask = LVGS_COLLAPSIBLE | LVGS_COLLAPSED;
             group.state = LVGS_COLLAPSIBLE;
-            if (compact && !expanded.contains(heading)) {
+            if (compact && !section.live && !expanded.contains(heading)) {
                 group.state |= LVGS_COLLAPSED;
             }
             if (ListView_InsertGroup(list, -1, &group) == -1) {
@@ -96,7 +96,7 @@ bool populate(HWND list, const Report& report, bool compact, bool grouped) {
         }
 
         for (const auto& row : section.rows) {
-            const bool missing = compact && row.unit.empty();
+            const bool missing = compact && !section.live && row.unit.empty();
             auto metric = wide((grouped ? std::string{} : section.heading(true) + " · ") +
                                (missing ? row.amount : row.metric));
             auto amount = missing ? std::wstring{} : wide(row.amount);

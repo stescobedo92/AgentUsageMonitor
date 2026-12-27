@@ -15,3 +15,4 @@
 #define IDR_NUMBER 203
 #define IDR_EXPANDER 204
 #define IDR_AGENT_ICONS 205
+#define IDR_AGENT 206

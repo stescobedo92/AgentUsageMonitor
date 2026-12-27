@@ -1,6 +1,7 @@
 #include "handles.h"
 #include "platform/error.h"
 #include "tray.h"
+#include "ui/live.h"
 #include "ui/updates.h"
 
 #include <gtk/gtk.h>
@@ -56,7 +57,7 @@ struct View {
 
     void display(const Report& report, bool compact) {
         gtk_label_set_text(GTK_LABEL(summary), report.summary.c_str());
-        gtk_widget_set_visible(summary, !compact || report.sections.empty());
+        gtk_widget_set_visible(summary, !compact || report.sections.empty() || report.sections.back().live);
         // Empty after a failure, so the next report builds every row again.
         const auto before = std::exchange(shown, std::nullopt);
         if (before && sameLayout(*before, report)) {
@@ -147,6 +148,8 @@ private:
     GtkWidget* status_{};
     std::unique_ptr<Tray> tray_;
     bool hasTray_{};
+    std::optional<Report> usage_;
+    std::optional<LiveReport> agents_;
 
     // Uses only GTK, which does not throw, so it is safe after any failure.
     void fail(const char* message) noexcept {
@@ -174,13 +177,36 @@ private:
 
     void collect() noexcept {
         contain("display report", [this] {
-            const auto report = updates_.take();
+            auto report = updates_.take();
             if (!report) return;
-            full_.display(*report, false);
-            widget_.display(*report, true);
+            usage_ = std::move(report);
+            display();
             gtk_widget_set_sensitive(full_.refresh, true);
             gtk_widget_set_sensitive(widget_.refresh, true);
         }, [this] { fail("Unable to display usage. Try refreshing."); });
+    }
+
+    void collectAgents() noexcept {
+        contain("display agents", [this] {
+            auto agents = live_.take();
+            if (!agents) return;
+            agents_ = std::move(agents);
+            display();
+        }, [this] { fail("Unable to display running agents. Try refreshing."); });
+    }
+
+    // Live agents wait for the first numbers, so the lists are filled once.
+    void display() {
+        if (!usage_) return;
+        const auto report = agents_ ? withAgents(*usage_, *agents_) : *usage_;
+        full_.display(report, false);
+        widget_.display(report, true);
+    }
+
+    void visibilityChanged() noexcept {
+        contain("window changed", [this] {
+            live_.show(gtk_widget_get_mapped(GTK_WIDGET(full_.window)) || gtk_widget_get_mapped(GTK_WIDGET(widget_.window)));
+        }, [] {});
     }
 
     void create(View& view, bool compact) noexcept {
@@ -198,7 +224,7 @@ private:
         margins(body, compact ? 10 : 18);
         gtk_window_set_child(view.window, body);
         if (!compact) {
-            auto* title = label("Cumulative usage");
+            auto* title = label("Local agents");
             gtk_widget_add_css_class(title, "title-2");
             append(body, title);
         }
@@ -235,6 +261,11 @@ private:
         gtk_widget_set_hexpand(exit, compact);
         append(actions, exit);
         append(body, actions);
+        for (const auto* signal : {"map", "unmap"}) {
+            g_signal_connect_after(view.window, signal, G_CALLBACK(+[](GtkWidget*, gpointer data) {
+                static_cast<Monitor*>(data)->visibilityChanged();
+            }), this);
+        }
         g_signal_connect(view.window, "close-request", G_CALLBACK(+[](GtkWindow* window, gpointer data) -> gboolean {
             auto& self = *static_cast<Monitor*>(data);
             if (self.hasTray_ || window == self.widget_.window) {
@@ -246,16 +277,18 @@ private:
         }), this);
     }
 
-    // Runs on the background thread. GLib calls back on the thread of the interface.
-    void reportReady() noexcept {
+    // Runs on a background thread. GLib calls back on the thread of the interface.
+    template<auto Collect>
+    void ready() noexcept {
         g_idle_add([](gpointer data) -> gboolean {
-            static_cast<Monitor*>(data)->collect();
+            (static_cast<Monitor*>(data)->*Collect)();
             return G_SOURCE_REMOVE;
         }, this);
     }
 
-    // Last, so that its thread ends before anything else.
-    Updates updates_{[this] { reportReady(); }};
+    // Last, so that their threads end before anything else.
+    Updates updates_{[this] { ready<&Monitor::collect>(); }};
+    LiveAgents live_{[this] { ready<&Monitor::collectAgents>(); }};
 };
 } // namespace
 

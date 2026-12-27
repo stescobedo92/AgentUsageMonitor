@@ -32,7 +32,7 @@ constexpr std::optional<EventKind> findEvent(std::string_view key) noexcept {
 }
 
 // A process identifier can be reused, so the creation time is part of the identity.
-// The unit of the time depends on the platform. Compare it only for equality.
+// The unit of the time depends on the platform. Compare it only with times of the same device.
 struct ProcessKey {
     std::uint32_t id = 0;
     std::uint64_t created = 0;

@@ -2,10 +2,12 @@
 #include "platform/error.h"
 #include "platform/resource.h"
 #include "tray.h"
+#include "ui/live.h"
 #include "ui/updates.h"
 #include "resource.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <set>
@@ -86,11 +88,15 @@ struct View {
     Window window{nullptr};
     Grid root{nullptr};
     TextBlock summary{nullptr};
+    StackPanel body{nullptr};
     StackPanel cards{nullptr};
+    StackPanel live{nullptr};
+    TextBlock liveSummary{nullptr};
     Button refresh{nullptr};
     ResourceDictionary agentIcons{nullptr};
     bool compact{};
     std::vector<Section> shown;
+    std::vector<LiveRow> agents;
 
     void create(bool panel) {
         compact = panel;
@@ -101,7 +107,10 @@ struct View {
         window.SystemBackdrop(Media::MicaBackdrop{});
         window.Content(root);
         summary = child<TextBlock>(root, L"Summary");
+        body = child<StackPanel>(root, L"Body");
         cards = child<StackPanel>(root, L"Cards");
+        live = child<StackPanel>(root, L"Live");
+        liveSummary = child<TextBlock>(root, L"LiveSummary");
         refresh = child<Button>(root, L"Refresh");
         auto appWindow = window.AppWindow();
         const auto hwnd = handle(window);
@@ -125,17 +134,21 @@ struct View {
                           std::min<int>(height, work.bottom - work.top)});
     }
 
+    // Each card owns its visual. Unknown agents retain the XAML fallback.
+    void setIcon(const FrameworkElement& card, const std::string& agent) const {
+        const auto key = box_value(to_hstring(agent));
+        if (agentIcons.HasKey(key)) {
+            const auto icon = agentIcons.Lookup(key).as<DataTemplate>().LoadContent();
+            child<Viewbox>(card, L"AgentIcon").Child(icon.as<UIElement>());
+        }
+    }
+
     void populate(const FrameworkElement& card, const Section& data) const {
         auto title = child<TextBlock>(card, L"Name");
         title.Text(to_hstring(data.name));
         auto source = child<TextBlock>(card, L"Source");
         auto values = child<Grid>(card, L"Metrics");
-        // Each card owns its visual. Unknown agents retain the XAML fallback.
-        const auto key = box_value(to_hstring(data.name));
-        if (agentIcons.HasKey(key)) {
-            const auto icon = agentIcons.Lookup(key).as<DataTemplate>().LoadContent();
-            child<Viewbox>(card, L"AgentIcon").Child(icon.as<UIElement>());
-        }
+        setIcon(card, data.name);
         const bool missing = data.rows.empty() || data.rows.front().unit.empty();
         const auto note = missing ? "Unavailable" : data.note();
         child<Border>(card, L"Badge").Visibility(note.empty() ? Visibility::Collapsed : Visibility::Visible);
@@ -253,6 +266,36 @@ struct View {
         }
         shown = report.sections;
     }
+
+    void render(const LiveReport& report) {
+        auto text = report.summary;
+        for (const auto& notice : report.notices) text += "  ·  " + notice;
+        liveSummary.Text(to_hstring(text));
+        // The panel gives an overview. The window lists the rest.
+        const auto count = std::min<std::size_t>(report.rows.size(), compact ? 4 : report.rows.size());
+        const auto children = live.Children();
+        const bool reuse = children.Size() == count && agents.size() == report.rows.size() &&
+            std::ranges::equal(agents, report.rows, [](const LiveRow& a, const LiveRow& b) {
+                return a.name == b.name && a.detail == b.detail && a.badge == b.badge;
+            });
+        // After a failure below, the next report builds every row again.
+        const auto old = std::exchange(agents, {});
+        if (!reuse) children.Clear();
+        for (auto i = 0uz; i < count; ++i) {
+            const auto& row = report.rows[i];
+            if (reuse && old[i] == row) continue;
+            const auto card = reuse ? children.GetAt(static_cast<uint32_t>(i)).as<Grid>() : load<Grid>(IDR_AGENT);
+            const auto detail = (row.uptime.empty() ? "Start time unavailable" : "Running for " + row.uptime) + "  ·  " + row.detail;
+            child<TextBlock>(card, L"Detail").Text(to_hstring(detail));
+            AutomationProperties::SetName(card, to_hstring(row.name + ", " + row.badge + ", " + detail));
+            if (reuse) continue;
+            child<TextBlock>(card, L"Name").Text(to_hstring(row.name));
+            child<TextBlock>(card, L"Note").Text(to_hstring(row.badge));
+            setIcon(card, row.agent);
+            children.Append(card);
+        }
+        agents = report.rows;
+    }
 };
 
 struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
@@ -271,6 +314,9 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     // Last, so that its thread ends before anything else.
     Updates updates{[this] {
         contain("report ready", [this] { queue.TryEnqueue([this] { display(); }); }, [] {});
+    }};
+    LiveAgents live{[this] {
+        contain("agents ready", [this] { queue.TryEnqueue([this] { displayAgents(); }); }, [] {});
     }};
 
     // Every event handler runs through here. A failure shows a message instead of ending the app.
@@ -292,6 +338,26 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
                 full.render(*report);
                 panel.render(*report);
             }
+        });
+    }
+
+    void displayAgents() noexcept {
+        react("display agents", [this] {
+            if (const auto report = live.take()) {
+                full.render(*report);
+                panel.render(*report);
+            }
+        });
+    }
+
+    void watch(const View& view) {
+        view.window.AppWindow().Changed([this](auto&&, auto&&) {
+            react("window changed", [this] {
+                live.show(std::ranges::any_of(std::array{&full, &panel}, [](const View* each) {
+                    const auto hwnd = handle(each->window);
+                    return IsWindowVisible(hwnd) && !IsIconic(hwnd);
+                }));
+            });
         });
     }
 
@@ -331,7 +397,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         if (!IsWindowVisible(hwnd) || panel.root.ActualHeight() <= 0) return;
         const auto viewport = child<ScrollViewer>(panel.root, L"Viewport");
         const double chrome = panel.root.ActualHeight() - viewport.ActualHeight();
-        const auto height = std::max(174.0, chrome + panel.cards.ActualHeight() + 10.0);
+        const auto height = std::max(174.0, chrome + panel.body.ActualHeight() + 10.0);
         tray.showWidget(hwnd, static_cast<int>(std::ceil(height * GetDpiForWindow(hwnd) / 96.0)));
     }
 
@@ -341,6 +407,7 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         RemoveWindowSubclass(handle(full.window), messages, 1);
         // The framework does not promise to destroy this object before the process ends.
         updates.stop();
+        live.stop();
         Exit();
     }
 
@@ -392,8 +459,10 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         Resources().MergedDictionaries().Append(XamlControlsResources{});
         full.create(false);
         panel.create(true);
-        panel.cards.SizeChanged([this](auto&&, auto&&) { react("panel size", [this] { fitPanel(); }); });
+        panel.body.SizeChanged([this](auto&&, auto&&) { react("panel size", [this] { fitPanel(); }); });
         queue = full.window.DispatcherQueue();
+        watch(full);
+        watch(panel);
         for (auto* view : {&full, &panel}) {
             view->refresh.Click([this](auto&&, auto&&) { react("refresh", [this] { update(true); }); });
             child<Button>(view->root, L"Exit").Click([this](auto&&, auto&&) { react("exit", [this] { quit(); }); });

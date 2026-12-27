@@ -3,6 +3,7 @@ find_package(Threads REQUIRED)
 
 add_library(aum_core STATIC
     core/usage.cpp
+    platform/environment.cpp
     platform/error.cpp
     platform/local_file.cpp
     platform/sqlite.cpp
@@ -12,6 +13,10 @@ add_library(aum_core STATIC
     collectors/detection.cpp
     collectors/claude.cpp
     collectors/sqlite_usage.cpp
+    process/agents.cpp
+    process/locations.cpp
+    process/table.cpp
+    ui/live.cpp
     ui/report.cpp
     ui/updates.cpp
 )

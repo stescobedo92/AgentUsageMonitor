@@ -1,7 +1,12 @@
 find_package(GTest CONFIG REQUIRED)
-add_executable(usage_tests collector_test.cpp core_test.cpp detection_test.cpp platform_test.cpp sqlite_test.cpp
-    updates_test.cpp usage_test.cpp)
+# Copies of this program stand in for agents.
+add_executable(waiting_program waiting_program.cpp)
+aum_defaults(waiting_program)
+add_executable(usage_tests collector_test.cpp core_test.cpp detection_test.cpp live_test.cpp platform_test.cpp process_test.cpp
+    sqlite_test.cpp updates_test.cpp usage_test.cpp)
 aum_defaults(usage_tests)
+add_dependencies(usage_tests waiting_program)
+target_compile_definitions(usage_tests PRIVATE AUM_WAITING_PROGRAM="$<TARGET_FILE:waiting_program>")
 target_link_libraries(usage_tests PRIVATE aum_core GTest::gtest_main unofficial::sqlite3::sqlite3)
 if(WIN32 AND AUM_BUILD_GUI)
     target_sources(usage_tests PRIVATE windows_test.cpp

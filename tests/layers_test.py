@@ -45,7 +45,9 @@ class LayersTest(unittest.TestCase):
         for code in ('std::system("x");', "CreateProcessW(a);", "ShellExecuteExW(&i);", "execv (a, b);",
                      "NtQueryInformationProcess(h);", 'open("/proc/1/cmdline");', 'path / "environ";',
                      "GetWindowTextW(w, b, 9);", "TerminateProcess(h, 1);", "AdjustTokenPrivileges(t);",
-                     "WinHttpOpen(a);", "socket(AF_INET, 0, 0);", "ptrace(0);"):
+                     "OpenProcess(PROCESS_VM_READ, 0, 1);", "OpenProcess(PROCESS_ALL_ACCESS, 0, 1);",
+                     "task_for_pid(a, b, &c);", "proc_pidinfo(1, PROC_PIDVNODEPATHINFO, 0, &i, n);",
+                     "CGWindowListCopyWindowInfo(a, b);", 'open("/proc/1/mem");', "WinHttpOpen(a);", "socket(AF_INET, 0, 0);", "ptrace(0);"):
             with self.subTest(code=code):
                 self.assertEqual(len(self.problems({"process/x.cpp": code + "\n"})), 1)
 

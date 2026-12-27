@@ -67,7 +67,7 @@ Report present(const std::vector<Reading>& readings) {
     if (result.sections.empty()) {
         result.summary = "No agents or compatible data found on this device.";
     } else {
-        result.summary = std::to_string(executables) + (executables == 1 ? " executable detected" : " executables detected") +
+        result.summary = "Cumulative usage: " + std::to_string(executables) + (executables == 1 ? " executable detected" : " executables detected") +
                          "    ·    " + std::to_string(measured) + (measured == 1 ? " source with data" : " sources with data") +
                          "    ·    " + result.updated;
     }

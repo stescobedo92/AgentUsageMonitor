@@ -132,7 +132,7 @@ jobs:
             echo "Unexpected dynamic library search path"
             exit 1
           fi
-          dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/linux_desktop.py "$app"
+          dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/linux_desktop.py "$app" "$BUILD_DIR/tests/waiting_program"
 
       - name: Package and verify the archive
         id: package

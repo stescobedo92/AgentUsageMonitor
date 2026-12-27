@@ -19,6 +19,7 @@ struct Section {
     std::vector<Row> rows;
     bool partial = false;
     bool executableFound = true;
+    bool live = false; // Running agents instead of saved numbers
     [[nodiscard]] std::string heading(bool compact = false) const;
     [[nodiscard]] std::string note() const;
     bool operator==(const Section&) const = default;
@@ -31,6 +32,11 @@ struct Report {
 };
 
 inline constexpr const char* limits =
+    "Live agents are programs with the name of an agent. Confirmed means the program runs from a known "
+    "install location. Probable means your command starts it, or its folder looks like the agent's package. "
+    "Not identified means only the name matches, so it can be any program. Gemini CLI and Aider run inside "
+    "Node.js and Python, so they can be missing or not identified. The monitor never reads command lines, "
+    "window titles or memory.\n\n"
     "Only counters saved on this device are shown. Some sessions may be missing. Archived threads and "
     "forks may be included. The Claude Code cache may be out of date.\n\n"
     "Partial means some measurements are missing. Default zeros in SQLite are omitted. "

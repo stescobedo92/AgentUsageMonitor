@@ -2,6 +2,7 @@
 #include "platform/error.h"
 #include "resource.h"
 #include "tray.h"
+#include "ui/live.h"
 #include "ui/updates.h"
 #ifdef AUM_WINUI
 #include "winui.h"
@@ -15,6 +16,8 @@ namespace {
 using namespace aum;
 constexpr UINT rescale = WM_APP + 2;
 constexpr UINT reportReady = WM_APP + 3;
+constexpr UINT agentsReady = WM_APP + 4;
+constexpr UINT visibilityChanged = WM_APP + 5;
 
 class Monitor {
 public:
@@ -61,8 +64,11 @@ private:
     Font titleFont_;
     Tray tray_;
     std::optional<Report> shown_;
-    // Last, so that its thread ends before anything else.
+    std::optional<Report> usage_;
+    std::optional<LiveReport> agents_;
+    // Last, so that their threads end before anything else.
     Updates updates_{[this] { PostMessageW(window_, reportReady, 0, 0); }};
+    LiveAgents live_{[this] { PostMessageW(window_, agentsReady, 0, 0); }};
 
     void layout() const {
         RECT client{};
@@ -128,13 +134,19 @@ private:
         if (message == WM_SIZE) {
             sizeColumns(GetDlgItem(widget, IDC_REPORT));
         }
+        if (message == WM_WINDOWPOSCHANGED) PostMessageW(owner, visibilityChanged, 0, 0);
         return FALSE;
+    }
+
+    // Live agents wait for the first numbers, so the lists are filled once.
+    void display() {
+        if (usage_) display(agents_ ? withAgents(*usage_, *agents_) : *usage_);
     }
 
     void display(Report report) {
         // Empty after a failure, so the next report fills the lists again.
         const auto before = std::exchange(shown_, std::nullopt);
-        const auto* heading = report.sections.empty() ? L"No local data" : L"Cumulative usage";
+        const auto* heading = report.sections.empty() ? L"No local data" : L"Local agents";
         // Keeps the scroll position, the focus and the expanded groups.
         if (before && sameLayout(*before, report)) {
             updateList(list_, report, *before);
@@ -245,7 +257,22 @@ private:
         }
         case reportReady:
             enableRefresh(true);
-            if (auto report = updates_.take()) display(std::move(*report));
+            if (auto report = updates_.take()) {
+                usage_ = std::move(report);
+                display();
+            }
+            return TRUE;
+        case agentsReady:
+            if (auto agents = live_.take()) {
+                agents_ = std::move(agents);
+                display();
+            }
+            return TRUE;
+        case WM_WINDOWPOSCHANGED:
+            PostMessageW(window_, visibilityChanged, 0, 0);
+            return FALSE;
+        case visibilityChanged:
+            live_.show((IsWindowVisible(window_) && !IsIconic(window_)) || (widget_ && IsWindowVisible(widget_)));
             return TRUE;
         case Tray::notification:
             switch (tray_.handle(w, l)) {

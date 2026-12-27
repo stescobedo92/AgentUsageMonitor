@@ -9,7 +9,9 @@ param(
     [ValidateSet('winui', 'classic')][string]$Interface = 'winui',
     [string]$Prefix = '',
     # Also change the counters and save the window again without using it.
-    [switch]$Update
+    [switch]$Update,
+    # Path of the built waiting_program. Also run harmless programs with the names of agents.
+    [string]$Agents = ''
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
@@ -96,7 +98,20 @@ $directory = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 python (Join-Path $PSScriptRoot 'synthetic_profile.py') $directory --scenario $Scenario | Out-Null
 if ($LASTEXITCODE) { throw 'Unable to create the synthetic profile' }
 $app = $null
+$running = $null
 try {
+    if ($Agents) {
+        $helper = New-Object System.Diagnostics.ProcessStartInfo
+        $helper.FileName = (Get-Command python).Source
+        $script = Join-Path $PSScriptRoot 'synthetic_agents.py'
+        $program = (Resolve-Path -LiteralPath $Agents).Path
+        $helper.Arguments = "-B `"$script`" `"$program`" --home `"$directory`" --codex-home `"$directory`""
+        $helper.UseShellExecute = $false
+        $helper.RedirectStandardInput = $true
+        $helper.RedirectStandardOutput = $true
+        $running = [System.Diagnostics.Process]::Start($helper)
+        if ($running.StandardOutput.ReadLine() -ne 'Running') { throw 'The synthetic agents did not start' }
+    }
     $start = New-Object System.Diagnostics.ProcessStartInfo
     $start.FileName = (Resolve-Path -LiteralPath $Executable).Path
     $start.UseShellExecute = $false
@@ -105,6 +120,8 @@ try {
         $start.EnvironmentVariables[$name] = $directory
     }
     $start.EnvironmentVariables['PATH'] = "$directory\bin;$env:SystemRoot\System32"
+    # Hides the real agents of this computer.
+    $start.EnvironmentVariables['AUM_TEST_ROOT'] = "$PID"
     $app = [System.Diagnostics.Process]::Start($start)
     Wait-Until { [Capture]::Find($app.Id, 'Agent Usage Monitor') -ne [IntPtr]::Zero } 'Missing main window'
     $main = [Capture]::Find($app.Id, 'Agent Usage Monitor')
@@ -149,6 +166,11 @@ try {
     }
 } finally {
     if ($app -and !$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+    if ($running) {
+        # The synthetic agents end with their input.
+        $running.StandardInput.Close()
+        $running.WaitForExit()
+    }
     # The directory was created above with a random name and synthetic files only.
     if (Test-Path -LiteralPath $directory) { Remove-Item -Recurse -LiteralPath $directory }
 }

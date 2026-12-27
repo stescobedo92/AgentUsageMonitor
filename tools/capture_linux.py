@@ -7,6 +7,7 @@ Requires xdotool and ImageMagick.
 """
 
 import argparse
+import contextlib
 import os
 from pathlib import Path
 import subprocess
@@ -20,6 +21,7 @@ import dbus.service
 from gi.repository import GLib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import synthetic_agents
 import synthetic_profile
 
 WATCHER = "org.kde.StatusNotifierWatcher"
@@ -80,6 +82,8 @@ def main():
     parser.add_argument("--prefix", default="")
     parser.add_argument("--update", action="store_true",
                         help="also change the counters and save the window again without using it")
+    parser.add_argument("--agents", type=Path, metavar="WAITING_PROGRAM",
+                        help="also run harmless programs with the names of agents")
     options = parser.parse_args()
     options.output.mkdir(parents=True, exist_ok=True)
 
@@ -94,23 +98,28 @@ def main():
                            GSK_RENDERER="cairo", GTK_A11Y="none", PATH=f"{profile / 'bin'}:/usr/bin:/bin")
         for name in ("CODEX_HOME", "CODEX_SQLITE_HOME", "CLAUDE_CONFIG_DIR", "XDG_DATA_HOME"):
             environment[name] = str(profile)
-        app = subprocess.Popen([options.executable], env=environment, stderr=subprocess.DEVNULL)
-        try:
-            sender, path = wait(lambda: host.item)
-            time.sleep(0.5)
-            dbus.Interface(bus.get_object(sender, path), WATCHER.replace("Watcher", "Item")).Activate(0, 0)
-            save_icon(bus, sender, options.output / f"{options.prefix}tray-icon.png")
-            save("Usage", options.output / f"{options.prefix}panel.png")
-            menu = dbus.Interface(bus.get_object(sender, "/MenuBar"), "com.canonical.dbusmenu")
-            menu.Event(2, "clicked", dbus.Int32(0, variant_level=1), 0)
-            save("Agent Usage Monitor", options.output / f"{options.prefix}window.png")
-            if options.update:
-                synthetic_profile.update(profile)
-                time.sleep(3)
-                save("Agent Usage Monitor", options.output / f"{options.prefix}window-updated.png")
-        finally:
-            app.terminate()
-            app.wait(5)
+        # Hides the real agents of this computer.
+        environment["AUM_TEST_ROOT"] = str(os.getpid())
+        agents = (synthetic_agents.Agents(options.agents.resolve(strict=True), home, profile)
+                  if options.agents else contextlib.nullcontext())
+        with agents:
+            app = subprocess.Popen([options.executable], env=environment, stderr=subprocess.DEVNULL)
+            try:
+                sender, path = wait(lambda: host.item)
+                time.sleep(0.5)
+                dbus.Interface(bus.get_object(sender, path), WATCHER.replace("Watcher", "Item")).Activate(0, 0)
+                save_icon(bus, sender, options.output / f"{options.prefix}tray-icon.png")
+                save("Usage", options.output / f"{options.prefix}panel.png")
+                menu = dbus.Interface(bus.get_object(sender, "/MenuBar"), "com.canonical.dbusmenu")
+                menu.Event(2, "clicked", dbus.Int32(0, variant_level=1), 0)
+                save("Agent Usage Monitor", options.output / f"{options.prefix}window.png")
+                if options.update:
+                    synthetic_profile.update(profile)
+                    time.sleep(3)
+                    save("Agent Usage Monitor", options.output / f"{options.prefix}window-updated.png")
+            finally:
+                app.terminate()
+                app.wait(5)
     del owner
 
 

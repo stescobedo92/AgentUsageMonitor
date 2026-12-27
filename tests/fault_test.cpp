@@ -3,6 +3,8 @@
 #include "fixture.h"
 #include "platform/error.h"
 #include "platform/sqlite.h"
+#include "processes.h"
+#include "ui/live.h"
 #include "ui/report.h"
 
 #include <algorithm>
@@ -163,6 +165,46 @@ TEST_F(Faults, ReportNeverShowsAPartialNumber) {
         }
     });
     EXPECT_GT(places, 100);
+}
+
+TEST(ProcessFaults, TheSearchRecoversAfterEveryFailure) {
+    auto table = std::make_unique<FixedTable>();
+    table->programs = {claude(10, 1, 100), claude(11, 10, 200), other(20, 11, 300), other(30, 1, 100, "codex")};
+    AgentFinder finder(std::move(table), knownFolders());
+    const auto expected = present(finder.find());
+    ASSERT_EQ(expected.rows.size(), 2u);
+    const auto places = failEach([&] {
+        // Remembered results would change the number of allocations between attempts.
+        auto fresh = std::make_unique<FixedTable>();
+        fresh->programs = {claude(10, 1, 100), other(20, 10, 300), other(30, 1, 100, "codex")};
+        AgentFinder search(std::move(fresh), knownFolders());
+        const auto report = present(search.find());
+        const auto launcher = search.launcherOf(20);
+        const auto both = withAgents(Report{}, report);
+        EXPECT_TRUE(launcher);
+        EXPECT_EQ(both.sections.size(), 1u);
+    });
+    EXPECT_GT(places, 30);
+    // One failure inside a search must not damage what the search remembers.
+    for (long place = 0; place < places; ++place) {
+        remaining = place;
+        try {
+            static_cast<void>(finder.find());
+        } catch (const std::bad_alloc&) {
+            // Expected
+        }
+        remaining = -1;
+        ASSERT_EQ(present(finder.find()), expected) << "allocation " << place;
+    }
+}
+
+TEST(ProcessFaults, RealProgramsLeaveNoOpenHandles) {
+    auto finder = localAgentFinder(localInstallFolders());
+    static_cast<void>(finder.find());
+    const int before = openHandles();
+    failEach([] { static_cast<void>(systemProcesses()->list(stoppedToken())); });
+    for (int i = 0; i < 5; ++i) static_cast<void>(finder.find());
+    EXPECT_LE(openHandles(), before);
 }
 
 TEST_F(Faults, CollectorRecoversAfterEveryFailure) {

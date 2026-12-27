@@ -28,7 +28,9 @@ FORBIDDEN = {
         + r"|\bNSTask\b|\bNSAppleScript\b",
     "reads private data of another process": r"\bNtQueryInformationProcess\b|\bReadProcessMemory\b|\bKERN_PROCARGS2?\b"
         r"|\bWin32_Process\b|\bprocess_vm_readv\b|\bGetWindowText\w*|\bInternalGetWindowText\b|\bWM_GETTEXT\b"
-        r"|[\"/](?:cmdline|environ)\"",
+        r"|\bCGWindowListCopyWindowInfo\b|\btask_for_pid\b|\bPROC_PID\w*VNODEPATHINFO\b"
+        r"|\bPROCESS_(?:VM_\w+|ALL_ACCESS|QUERY_INFORMATION|DUP_HANDLE)\b"
+        r"|[\"/](?:cmdline|environ|mem|maps|smaps|cwd|fd)\"",
     "changes or controls another process": CALL.format(
         r"TerminateProcess|WriteProcessMemory|CreateRemoteThread\w*|SetWindowsHookEx\w*|ptrace|kill|SendInput"),
     "asks for more privileges": r"\brunas\b|\brequireAdministrator\b|\bhighestAvailable\b|\bSeDebugPrivilege\b"

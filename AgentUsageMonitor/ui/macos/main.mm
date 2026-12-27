@@ -1,11 +1,13 @@
 #import <AppKit/AppKit.h>
 
 #include "platform/error.h"
+#include "ui/live.h"
 #include "ui/updates.h"
 
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -32,7 +34,7 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 }
 } // namespace
 
-@interface Monitor : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@interface Monitor : NSObject <NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate>
 - (void)open:(id)sender;
 - (void)refresh:(id)sender;
 - (void)limits:(id)sender;
@@ -53,7 +55,7 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 - (void)loadView {
     NSView* view = [[NSView alloc] initWithFrame:self.compact ? NSMakeRect(0, 0, 450, 430)
                                                             : NSMakeRect(0, 0, 760, 600)];
-    NSTextField* heading = [NSTextField labelWithString:self.compact ? @"Local usage" : @"Cumulative usage"];
+    NSTextField* heading = [NSTextField labelWithString:self.compact ? @"Local usage" : @"Local agents"];
     heading.font = [NSFont systemFontOfSize:self.compact ? 17 : 23 weight:NSFontWeightSemibold];
     self.refreshButton = button(@"Refresh", self.owner, @selector(refresh:));
     self.summary = [NSTextField labelWithString:@"Reading local data…"];
@@ -69,11 +71,11 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
     self.table.rowHeight = 25;
     self.table.columnAutoresizingStyle = NSTableViewFirstColumnOnlyAutoresizingStyle;
     [self.table setAccessibilityLabel:@"Usage by agent"];
-    for (NSString* name in @[@"Metric", @"Total", @"Unit"]) {
+    for (NSString* name in @[@"Metric", @"Value", @"Unit"]) {
         NSTableColumn* column = [[NSTableColumn alloc] initWithIdentifier:name];
         column.title = name;
         const BOOL first = [name isEqualToString:@"Metric"];
-        const BOOL number = [name isEqualToString:@"Total"];
+        const BOOL number = [name isEqualToString:@"Value"];
         column.minWidth = first ? 150 : (number ? 125 : 84);
         column.width = first ? (self.compact ? 170 : 315) : (number ? 135 : 92);
         if (number) column.headerCell.alignment = NSTextAlignmentRight;
@@ -182,7 +184,10 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
     ReportController* _full;
     ReportController* _compact;
     BOOL _displayed;
+    std::optional<aum::Report> _usage;
+    std::optional<aum::LiveReport> _agents;
     std::unique_ptr<aum::Updates> _updates;
+    std::unique_ptr<aum::LiveAgents> _live;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
@@ -190,6 +195,9 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
     aum::contain("start", [&] {
         _updates = std::make_unique<aum::Updates>([weakSelf] {
             dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf collect]; });
+        });
+        _live = std::make_unique<aum::LiveAgents>([weakSelf] {
+            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf collectAgents]; });
         });
     }, [] {});
     NSMenu* menu = [NSMenu new];
@@ -218,6 +226,7 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
     _compact.owner = self;
     _popover = [NSPopover new];
     _popover.behavior = NSPopoverBehaviorTransient;
+    _popover.delegate = self;
     _popover.contentViewController = _compact;
     _popover.contentSize = _compact.view.frame.size;
 
@@ -310,12 +319,50 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 - (void)collect {
     // The run loop must not see an exception.
     aum::contain("display report", [&] {
-        if (const auto report = _updates->take()) {
-            [_full displayReport:*report];
-            [_compact displayReport:*report];
+        if (auto report = _updates->take()) {
             _displayed = !report->sections.empty();
+            _usage = std::move(report);
+            [self display];
         }
     }, [&] { [self fail:@"Unable to display usage. Try refreshing."]; });
+}
+
+- (void)collectAgents {
+    aum::contain("display agents", [&] {
+        if (auto agents = _live->take()) {
+            _agents = std::move(agents);
+            [self display];
+        }
+    }, [&] { [self fail:@"Unable to display running agents. Try refreshing."]; });
+}
+
+// Live agents wait for the first numbers, so the tables are filled once.
+- (void)display {
+    if (!_usage) return;
+    const auto report = _agents ? aum::withAgents(*_usage, *_agents) : *_usage;
+    [_full displayReport:report];
+    [_compact displayReport:report];
+}
+
+// Looks for agents only while somebody can see them.
+- (void)visibilityChanged {
+    const bool window = _window.visible && (_window.occlusionState & NSWindowOcclusionStateVisible) != 0;
+    const bool panel = _popover.shown;
+    aum::contain("window changed", [&] {
+        if (_live) _live->show(window || panel);
+    }, [] {});
+}
+
+- (void)windowDidChangeOcclusionState:(NSNotification*)notification {
+    [self visibilityChanged];
+}
+
+- (void)popoverDidShow:(NSNotification*)notification {
+    [self visibilityChanged];
+}
+
+- (void)popoverDidClose:(NSNotification*)notification {
+    [self visibilityChanged];
 }
 
 - (void)fail:(NSString*)message {
@@ -333,6 +380,7 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 - (void)applicationWillTerminate:(NSNotification*)notification {
     // AppKit ends the process without returning to main.
     if (_updates) _updates->stop();
+    if (_live) _live->stop();
     if (_item) [NSStatusBar.systemStatusBar removeStatusItem:_item];
 }
 @end

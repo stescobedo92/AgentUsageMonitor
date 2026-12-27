@@ -142,7 +142,7 @@ TEST_F(Claude, ReportContainsOnlySafePresentationData) {
     auto report = buildReport({{}, {}, directory, {}});
     ASSERT_EQ(report.sections.size(), 1u);
     const auto& section = report.sections.front();
-    EXPECT_TRUE(report.summary.starts_with("0 executables detected    ·    1 source with data"));
+    EXPECT_TRUE(report.summary.starts_with("Cumulative usage: 0 executables detected    ·    1 source with data"));
     EXPECT_EQ(section.source, "stats-cache.json · per model");
     EXPECT_EQ(section.note(), "Data only");
     EXPECT_NE(section.heading().find("Data only"), std::string::npos);

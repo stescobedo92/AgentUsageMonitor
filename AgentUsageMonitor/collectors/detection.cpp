@@ -1,11 +1,9 @@
 #include "collectors/readers.h"
+#include "platform/environment.h"
 #include "platform/local_file.h"
 
 #include <algorithm>
 #include <array>
-#include <cstdlib>
-#include <memory>
-#include <set>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -16,33 +14,6 @@
 namespace aum {
 namespace {
 namespace fs = std::filesystem;
-using Native = fs::path::string_type;
-
-Native environment(const char* key) {
-#ifdef _WIN32
-    wchar_t* buffer = nullptr;
-    if (_wdupenv_s(&buffer, nullptr, fs::path(key).c_str()) != 0 || !buffer) {
-        return {};
-    }
-    std::unique_ptr<wchar_t, decltype(&std::free)> value(buffer, std::free);
-    return value.get();
-#else
-    const auto* value = std::getenv(key);
-    return value ? value : "";
-#endif
-}
-
-fs::path absoluteSetting(const char* key, const fs::path& fallback = {}) {
-    const fs::path path = environment(key);
-    if (path.empty()) {
-        return fallback;
-    }
-    return usablePath(path) ? path : fs::path{};
-}
-
-fs::path under(const fs::path& base, const fs::path& child) {
-    return base.empty() ? fs::path{} : base / child;
-}
 
 struct Source {
     AgentId id;
@@ -119,54 +90,13 @@ CommandSearch::Found CommandSearch::find(const std::vector<fs::path>& folders, c
 }
 
 Locations localLocations() {
+    const auto home = homeFolder();
     Locations result;
-#ifdef _WIN32
-    const auto home = absoluteSetting("USERPROFILE");
-    constexpr auto separator = L';';
-#else
-    const auto home = absoluteSetting("HOME");
-    constexpr auto separator = ':';
-#endif
-    std::set<Native> seen;
-    auto append = [&](fs::path directory) {
-        directory.make_preferred();
-        if (usablePath(directory) && seen.insert(directory.native()).second) {
-            result.searchPath.push_back(std::move(directory));
-        }
-    };
-
-    const auto path = environment("PATH");
-    for (Native::size_type start = 0; start < path.size();) {
-        const auto end = path.find(separator, start);
-        auto entry = path.substr(start, end - start);
-#ifdef _WIN32
-        if (entry.size() >= 2 && entry.front() == L'"' && entry.back() == L'"') {
-            entry = entry.substr(1, entry.size() - 2);
-        }
-#endif
-        append(entry);
-        if (end == Native::npos) {
-            break;
-        }
-        start = end + 1;
-    }
-    append(under(home, ".local/bin"));
-    append(under(home, ".opencode/bin"));
-    append(under(home, ".npm-global/bin"));
-#ifdef _WIN32
-    append(under(absoluteSetting("APPDATA"), "npm"));
-    append(under(absoluteSetting("LOCALAPPDATA"), "Microsoft/WinGet/Links"));
-#else
-    append("/usr/local/bin");
-    append("/usr/bin");
-#ifdef __APPLE__
-    append("/opt/homebrew/bin");
-#endif
-#endif
-    const auto codexHome = absoluteSetting("CODEX_HOME", under(home, ".codex"));
-    result.codex = absoluteSetting("CODEX_SQLITE_HOME", codexHome);
-    result.claude = absoluteSetting("CLAUDE_CONFIG_DIR", under(home, ".claude"));
-    result.openCode = under(absoluteSetting("XDG_DATA_HOME", under(home, ".local/share")), "opencode");
+    result.searchPath = commandFolders();
+    const auto codexHome = folderSetting("CODEX_HOME", under(home, ".codex"));
+    result.codex = folderSetting("CODEX_SQLITE_HOME", codexHome);
+    result.claude = folderSetting("CLAUDE_CONFIG_DIR", under(home, ".claude"));
+    result.openCode = under(folderSetting("XDG_DATA_HOME", under(home, ".local/share")), "opencode");
     return result;
 }
 

@@ -3,7 +3,7 @@
       Background="{ThemeResource LayerFillColorDefaultBrush}" RowDefinitions="Auto,*,Auto">
     <Grid Margin="32,24,32,22" ColumnDefinitions="*,Auto" ColumnSpacing="16">
         <StackPanel Spacing="5">
-            <TextBlock Text="Cumulative usage" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Text="Local agents" FontSize="28" FontWeight="SemiBold" TextWrapping="Wrap"/>
             <TextBlock x:Name="Summary" Text="Reading local data…" TextWrapping="Wrap"
                        AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
         </StackPanel>
@@ -23,7 +23,18 @@
     </Grid>
     <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                   VerticalScrollBarVisibility="Auto" IsTabStop="True" AutomationProperties.Name="Usage by agent">
-        <StackPanel x:Name="Cards" Margin="32,0,32,18" Spacing="12"/>
+        <StackPanel x:Name="Body" Margin="32,0,32,18" Spacing="12">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Live agents" FontSize="18" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2"/>
+                <TextBlock x:Name="LiveSummary" Text="Looking for running agents…" FontSize="12" TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+            </StackPanel>
+            <StackPanel x:Name="Live" Spacing="6"/>
+            <TextBlock Text="Cumulative usage" FontSize="18" FontWeight="SemiBold" Margin="0,8,0,0"
+                       AutomationProperties.HeadingLevel="Level2"/>
+            <StackPanel x:Name="Cards" Spacing="12"/>
+        </StackPanel>
     </ScrollViewer>
     <Grid Grid.Row="2" Padding="32,14" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10"
           Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
