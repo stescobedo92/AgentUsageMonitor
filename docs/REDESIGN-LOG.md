@@ -422,3 +422,5 @@ The container test needs a system that lets users create namespaces. Elsewhere i
 - The states waiting, finished and failed exist in the data, but nothing sets them before phase 7.
 - The install locations come from documentation and package contents. No real agent was started to confirm them.
 - The macOS version has not been compiled here and has no picture.
+
+**Commits.** `b0eb333` feat: show which agents are running. `3bc46db` test: measure the search for running agents. `f4520a1` docs: record the running agents and their evidence.

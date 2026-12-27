@@ -2,7 +2,7 @@
 
 See which AI agents are running and check their cumulative usage from your system tray or menu bar. This C++23 desktop app finds running agents and reads local counters for Codex, Claude Code and OpenCode. It keeps token categories separate and marks missing measurements as unavailable.
 
-[Run the app](#run-the-app) · [Screenshots](#screenshots) · [Running agents](#running-agents) · [Data sources](#what-the-numbers-mean) · [Build from source](#build-and-run) · [Security](SECURITY.md)
+[Run the app](#run-the-app) · [Screenshots](#screenshots) · [Running agents](#running-agents) · [Data sources](#what-the-numbers-mean) · [Build from source](#build-and-run) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## Run the app
 

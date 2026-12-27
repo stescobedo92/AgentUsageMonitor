@@ -12,7 +12,7 @@
 | Push of `vMAJOR.MINOR.PATCH` | Yes | Yes | After all four jobs pass |
 | Tag deletion, prerelease suffix, other tag or another branch push | No | No | No |
 
-GitHub must have the workflow on the default branch for manual dispatch. Adjust the branch filter if a different default is chosen. Numeric components cannot have leading zeros except for zero itself. The tag must match the manifest version and all CMake archive names. Update both versions together.
+GitHub must have the workflow on the default branch for manual dispatch. Adjust the branch filter if a different default is chosen. Numeric components cannot have leading zeros except for zero itself. The tag must match the manifest version and all CMake archive names. Update both versions together and describe the changes in the [change log](../CHANGELOG.md). The release links to it.
 
 | Hosted runner | Preset | Archive |
 | --- | --- | --- |

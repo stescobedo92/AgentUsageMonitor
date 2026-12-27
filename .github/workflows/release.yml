@@ -213,5 +213,5 @@ jobs:
           [[ ${#assets[@]} -eq 8 ]] || exit 1
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "Agent Usage Monitor $GITHUB_REF_NAME" \
-            --notes "Choose the archive for your OS and CPU. Verify its SHA-256 before extraction. These builds are unsigned. The macOS bundles are not notarized." \
+            --notes "See [what changed](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md). Choose the archive for your OS and CPU. Verify its SHA-256 before extraction. These builds are unsigned. The macOS bundles are not notarized." \
             "${assets[@]}"

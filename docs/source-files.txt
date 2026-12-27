@@ -64,6 +64,7 @@ AgentUsageMonitor/ui/windows/window.rc
 AgentUsageMonitor/ui/windows/winui.cmake
 AgentUsageMonitor/ui/windows/winui.cpp
 AgentUsageMonitor/ui/windows/winui.h
+CHANGELOG.md
 CMakeLists.txt
 CMakePresets.json
 README.md

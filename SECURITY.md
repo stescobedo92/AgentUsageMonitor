@@ -1,6 +1,6 @@
 # Security and robustness review
 
-Reviewed on 2026-12-21. This is a scoped local review of the desktop application, parsers, build inputs, workflow and archive checks. A passing test or a clean scan only describes the cases and versions examined.
+Reviewed on 2026-12-21 and again on 2026-12-26 for version 1.1.0. This is a scoped local review of the desktop application, parsers, build inputs, workflow and archive checks. A passing test or a clean scan only describes the cases and versions examined.
 
 ## Trust boundaries
 
@@ -27,23 +27,26 @@ The app may expose counters to people who can see the screen and to accessibilit
 
 - Windows used the pinned vcpkg baseline in [vcpkg.json](vcpkg.json), SQLite 3.55.0, nlohmann/json 3.12.0 and test-only Google Test 1.18.0. The local Ubuntu 26.04.1 WSL build used distribution libraries instead, with SQLite 3.46.1-9ubuntu0.5, nlohmann/json 3.11.3, Google Test 1.17.0 and GTK 4.22.4. See [SQLite defensive guidance](https://www.sqlite.org/security.html), the [SQLite vulnerability list](https://www.sqlite.org/cves.html) and [Ubuntu USN-9259-1](https://ubuntu.com/security/notices/USN-9259-1). Distribution fixes can be backported.
 - Checked the four [WinUI build inputs](AgentUsageMonitor/ui/windows/winui.cmake) against the NuGet catalog SHA-512 values. CMake pins SHA-256 hashes and uses TLS verification. Foundation provides the bootstrap DLL. WebView2 1.0.3719.77 supplies metadata only. The runtime is provided by Windows, with a common-controls fallback when bootstrap initialization fails.
-- Compared direct package IDs against the [NuGet vulnerability feed](https://learn.microsoft.com/en-us/nuget/api/vulnerability-info) and consulted published advisory pages for [Windows App SDK](https://github.com/microsoft/WindowsAppSDK/security/advisories), [nlohmann/json](https://github.com/nlohmann/json/security/advisories) and [Google Test](https://github.com/google/googletest/security/advisories). These checks did not identify a direct matching advisory requiring another change. They do not cover all transitive, runtime, system or future vulnerabilities.
+- Compared direct package IDs against the [NuGet vulnerability feed](https://learn.microsoft.com/en-us/nuget/api/vulnerability-info) and consulted published advisory pages for [Windows App SDK](https://github.com/microsoft/WindowsAppSDK/security/advisories), [nlohmann/json](https://github.com/nlohmann/json/security/advisories) and [Google Test](https://github.com/google/googletest/security/advisories). These checks did not identify a direct matching advisory requiring another change. They do not cover all transitive, runtime, system or future vulnerabilities. On 2026-12-26 the check was repeated with the GitHub advisory database. The versions are unchanged, they are the newest stable ones, and no advisory was listed for them.
 - All three GitHub actions are pinned to full commit IDs. Checkout does not persist credentials. Builds have read-only contents access. Only publication on a version tag grants contents write access. The publication job consumes four verified archive pairs without checking out or running the tagged source. It uses the automatic GitHub token. Protect tags and review code before authorizing a release. See [GitHub secure use](https://docs.github.com/en/actions/reference/security/secure-use). Review changes to workflow scripts and dependency pins before running them on trusted infrastructure.
 
 ## Local verification
 
+These results belong to version 1.1.0. The [redesign log](docs/REDESIGN-LOG.md) has the details of each phase.
+
 | Check | Result |
 | --- | --- |
-| Windows x64 MSVC Release with WinUI | 31 of 31 Google Tests passed, including native list grouping, actual row text and compact state |
-| Windows x64 Release built with WinUI disabled | 31 of 31 Google Tests passed in a separate build |
-| Ubuntu x64 under WSL, GCC Release | 29 of 29 Google Tests passed |
-| Linux core, AddressSanitizer and UndefinedBehaviorSanitizer | 29 of 29 passed with leak detection enabled. GUI libraries were outside this sanitizer run. |
-| Linux packaged app on Xvfb | Fallback without a watcher, simulated registration, menu bounds, compact view, full window and exit passed. The virtual display reported DRI3 warnings with software rendering. |
-| Python verifier | 8 of 8 passed on both Windows and Linux. Windows ZIP and Linux tar.gz were checked and extracted locally. |
-| Offline release workflow | 9 of 9 passed on Linux. Three checks cover the macOS architecture command and six cover publication using synthetic archives and a substitute CLI. |
-| Static checks | Cppcheck 2.14.0 exhaustive warning, performance and portability checks for Windows and Linux C++ sources. No diagnostics in the final run. actionlint 1.7.12 accepted the workflow. |
+| Windows x64, WinUI and common controls, MSVC 19.52 | 121 of 121 tests passed in each build. The WinUI desktop test passed. |
+| Windows x64, MSVC 19.44, and address sanitizer | 121 of 121 passed in each build, no report |
+| Linux x64, GCC 14, Clang 19 and Clang 18 with libc++ | 117 of 117 passed in each build |
+| Linux, address, undefined behavior and thread sanitizers | No report. One test that needs user namespaces was skipped under the thread sanitizer. GUI libraries were outside these runs. |
+| Linux app on Xvfb | Start without a tray, simulated registration, automatic update, running agents, compact view, menu and exit passed |
+| Deliberate faults in the search for running agents | 46 of 46 noticed by a test |
+| Python tests and packages | 27 of 27 passed. The Windows ZIP and the Linux tar.gz were verified. |
+| Offline release workflow | 9 of 9 passed on Linux with synthetic archives and a substitute CLI |
+| Static checks | clang-tidy and cppcheck without a finding. actionlint 1.7.12 accepted the workflow. |
 
-The Windows UI Automation check uses generated counters. It tests hidden startup, a simulated tray notification, accessible headers, resizing, independent expansion, refresh, reopening and exit. Keyboard testing is separate. Some attempts stopped before input with **No foreground permission to test keys**. Such attempts are excluded from successful results. The script returns 2 for this condition. The independent keyboard rerun passed with Tab, Space and Enter, including resizing and state retention after refresh. See [reproduction commands](docs/RELEASES.md).
+The Windows UI Automation check uses generated counters. It tests hidden startup, a simulated tray notification, accessible headers, resizing, independent expansion, refresh, reopening and exit. Keyboard testing is separate. Some attempts stopped before input with **No foreground permission to test keys**. Such attempts are excluded from successful results. The script returns 2 for this condition. The independent keyboard rerun passed with Tab, Space and Enter, including resizing and state retention after refresh. The keyboard run was not repeated for version 1.1.0. See [reproduction commands](docs/RELEASES.md).
 
 ## Hosted verification
 

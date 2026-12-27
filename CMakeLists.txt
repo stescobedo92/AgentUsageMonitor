@@ -21,7 +21,7 @@ if(NOT DEFINED CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{CMAKE_TOOLCHAIN_FILE})
     endif()
 endif()
 
-project(AgentUsageMonitor VERSION 1.0.1 LANGUAGES CXX)
+project(AgentUsageMonitor VERSION 1.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_EXTENSIONS OFF)
 if(MSVC)
     # CMake selects /std:c++latest, whose features change between compiler updates.

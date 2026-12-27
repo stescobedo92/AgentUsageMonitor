@@ -5,7 +5,7 @@ Extract the entire archive before launching the app. All counters come from the 
 | System | Launch | Requirements |
 | --- | --- | --- |
 | Windows x64 | Run `AgentUsageMonitor.exe` with the bootstrap DLL beside it. | Microsoft Visual C++ x64 runtime. Windows App Runtime 2.7.2 or later in the 2.x family (x64) enables WinUI 3. The app falls back to Windows common controls if runtime initialization fails. |
-| Linux x64 | Run `./AgentUsageMonitor` in a graphical session. | A compatible Linux distribution with GTK 4.6 or later, GLib, glibc and libstdc++. Builds using system SQLite also require its shared library. |
+| Linux x64 | Run `./AgentUsageMonitor` in a graphical session. | A compatible Linux distribution with GTK 4.6 or later, GLib, glibc 2.38 or later and the libstdc++ of GCC 14 or later, such as Ubuntu 24.04. Builds using system SQLite also require its shared library. |
 | macOS | Open `AgentUsageMonitor.app`. | A matching CPU and macOS version. The development bundle has no Developer ID signature or notarization. Gatekeeper may block it. |
 
 Select the icon in the notification area or menu bar to see the compact view. The menu also offers **Show usage**, **Open window** and **Exit** (**Quit** on macOS). Some Linux desktops only show the menu. If no tray is available, use the full window. Closing it then exits the app. This app does not register itself to launch at login.
