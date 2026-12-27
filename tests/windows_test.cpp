@@ -1,4 +1,4 @@
-#include "windows/list.h"
+#include "ui/windows/list.h"
 
 #include <commctrl.h>
 #include <gtest/gtest.h>
@@ -59,6 +59,30 @@ TEST_F(NativeList, CompactGroupsCollapseIndependentlyAndKeepTheirState) {
     ASSERT_TRUE(displayList(list, report, true));
     EXPECT_EQ(ListView_GetGroupState(list, 1, LVGS_COLLAPSED), 0u);
     EXPECT_NE(ListView_GetGroupState(list, 2, LVGS_COLLAPSED), 0u);
+}
+
+TEST_F(NativeList, UpdateChangesOnlyDifferentCells) {
+    const Report before{"", {{"Codex", "", {{"Total", "42", "tokens"}}},
+                             {"Claude", "", {{"Input", "15", "tokens"}, {"Output", "7", "tokens"}}}}};
+    auto after = before;
+    after.sections[1].rows[1].amount = "8";
+    ASSERT_TRUE(displayList(list, before, true));
+    ListView_SetItemState(list, 1, LVIS_SELECTED, LVIS_SELECTED);
+    // Counts the changes that reach the control.
+    int changes = 0;
+    const auto count = [](HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR user) -> LRESULT {
+        if (message == LVM_SETITEMTEXTW) ++*reinterpret_cast<int*>(user);
+        return DefSubclassProc(window, message, w, l);
+    };
+    ASSERT_TRUE(SetWindowSubclass(list, count, 1, reinterpret_cast<DWORD_PTR>(&changes)));
+    updateList(list, after, before);
+    EXPECT_EQ(changes, 1);
+    EXPECT_EQ(text(0, 1), L"42");
+    EXPECT_EQ(text(1, 1), L"15");
+    EXPECT_EQ(text(2, 1), L"8");
+    EXPECT_EQ(ListView_GetSelectedCount(list), 1u);
+    EXPECT_NE(ListView_GetGroupState(list, 2, LVGS_COLLAPSED), 0u);
+    ASSERT_TRUE(RemoveWindowSubclass(list, count, 1));
 }
 
 TEST_F(NativeList, UnavailableSourceDoesNotRenderAsZero) {

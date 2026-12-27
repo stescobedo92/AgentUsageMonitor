@@ -1,6 +1,6 @@
 {
   "name": "agent-usage-monitor",
-  "version-string": "1.0.1",
+  "version-string": "1.1.0",
   "builtin-baseline": "0cd8f102740ded67d1f23db399054666f3b95c90",
   "dependencies": [
     "nlohmann-json",
@@ -10,6 +10,10 @@
     "tests": {
       "description": "Build Google Test fixtures",
       "dependencies": ["gtest"]
+    },
+    "benchmarks": {
+      "description": "Build latency benchmarks",
+      "dependencies": ["benchmark"]
     }
   }
 }

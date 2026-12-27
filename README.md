@@ -1,8 +1,8 @@
 # <img src="docs/images/agent-usage-monitor.png" width="32" height="32" alt=""> Agent Usage Monitor
 
-Check cumulative AI agent usage from your system tray or menu bar. This C++20 desktop app reads local counters for Codex, Claude Code and OpenCode. It keeps token categories separate and marks missing measurements as unavailable.
+See which AI agents are running and check their cumulative usage from your system tray or menu bar. This C++23 desktop app finds running agents and reads local counters for Codex, Claude Code and OpenCode. It keeps token categories separate and marks missing measurements as unavailable.
 
-[Run the app](#run-the-app) · [Screenshots](#screenshots) · [Data sources](#what-the-numbers-mean) · [Build from source](#build-and-run) · [Security](SECURITY.md)
+[Run the app](#run-the-app) · [Screenshots](#screenshots) · [Running agents](#running-agents) · [Data sources](#what-the-numbers-mean) · [Build from source](#build-and-run) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## Run the app
 
@@ -21,26 +21,26 @@ On Windows, keep `Microsoft.WindowsAppRuntime.Bootstrap.dll` beside the EXE and 
 
 On macOS, Gatekeeper may block the app because it lacks a Developer ID signature and notarization.
 
-**No window at startup?** Look for the bar chart icon in the notification area or menu bar. Select it for the compact view or choose **Open window** from its menu. **Refresh** reads a new snapshot without adding it to the previous one. See the [usage guide](docs/USAGE.md) for controls and limitations.
+**No window at startup?** Look for the bar chart icon in the notification area or menu bar. Select it for the compact view or choose **Open window** from its menu. The app watches the counter files and updates by itself. **Refresh** reads everything again at once. See the [usage guide](docs/USAGE.md) for controls and limitations.
 
 ## Screenshots
 
-These are captures of the running application with synthetic counters in isolated profiles. Windows shows the [agent icons](docs/ICONS.md) in both views. The Linux session used GTK 4 under Xvfb with a simulated tray host.
+These are captures of the running application with synthetic counters in isolated profiles. The running agents are copies of a harmless test program, so the app shows its test mode note. Windows shows the [agent icons](docs/ICONS.md) in both views. The Linux session used GTK 4 under Xvfb with a simulated tray host.
 
 | Windows · WinUI 3 | Linux · GTK 4 |
 | :---: | :---: |
-| [![Windows tray panel with the Claude Code card expanded](docs/images/windows-panel.png)](docs/images/windows-panel.png) | [![Linux compact window showing token counts and an unavailable source](docs/images/linux-panel.png)](docs/images/linux-panel.png) |
+| [![Windows tray panel with three running agents, one unidentified program and closed usage cards](docs/images/windows-panel.png)](docs/images/windows-panel.png) | [![Linux compact window with running agents and token counts](docs/images/linux-panel.png)](docs/images/linux-panel.png) |
 
 <details>
 <summary>Full reports on Windows and Linux</summary>
 
 **Windows**
 
-![WinUI 3 report with separate counters for Codex, Claude Code and OpenCode](docs/images/windows-window.png)
+![WinUI 3 window with running agents and separate counters for Codex and Claude Code](docs/images/windows-window.png)
 
 **Linux**
 
-![GTK 4 report with grouped metrics, units and source information](docs/images/linux-window.png)
+![GTK 4 window with running agents, grouped metrics, units and source information](docs/images/linux-window.png)
 
 </details>
 
@@ -53,6 +53,18 @@ These are captures of the running application with synthetic counters in isolate
 - **macOS** uses Objective-C++ and AppKit, with an `NSStatusItem`, transient popover and grouped [NSTableView](https://developer.apple.com/documentation/appkit/nstableview). The compact view favors primary token counts. The full view shows every available category. Use Command+O, Command+R and Command+Q for the window, refresh and quit.
 
 When the tray is unavailable the main window opens with an explanation and closing it exits. Otherwise closing hides the window. Exit or Quit stops the process. No login item or background service is installed. System-provided window controls and dialogs may follow the OS language.
+
+## Running agents
+
+While a window is visible, the app looks for running agents every 2 to 6 seconds. It shows the process identifier, the running time and how sure it is:
+
+| Label | Meaning |
+| --- | --- |
+| Confirmed | The program runs from a [known install location](docs/analysis/install-locations.md) of the agent. |
+| Probable | Your command starts this program, or its folder looks like the agent's package. |
+| Not identified | Only the name matches, so it can be any program. It never gets the name or icon of the agent. |
+
+The app reads the name, identifiers and start time of programs, and the path of those with the name of an agent. It never reads command lines, environments, window titles or memory. Gemini CLI and Aider run inside Node.js and Python, so they can be missing or not identified.
 
 ## What the numbers mean
 
@@ -71,13 +83,13 @@ Claude Code fields are `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `c
 
 The monitor looks for `codex`, `claude`, `opencode`, `gemini`, `copilot` and `aider` on absolute PATH entries and in `~/.local/bin`, `~/.opencode/bin` and `~/.npm-global/bin`. Unix also checks `/usr/local/bin`, `/usr/bin`, and on macOS `/opt/homebrew/bin`, requiring execute permission. Windows looks for EXE, CMD, BAT and PS1 files and checks the user npm and WinGet link directories. It skips network drives and UNC paths. Home means USERPROFILE on Windows and HOME on Unix. Source overrides must be absolute. An invalid override can make the source unavailable.
 
-Discovery uses file metadata and never executes agent programs. A same-named shim can be a false positive. Shell aliases, GUI-only installations and other profiles may be missed. Opening a view or refreshing starts a worker that reads fixed local data sources. The monitor has no upload, telemetry or account login. It does not query conversations, conversation titles, authentication files or API keys. SQLite can read pages containing adjacent fields and manage WAL sidecars. The JSON statistics file is parsed in memory. See [security boundaries](SECURITY.md) before using redirected or shared directories.
+Discovery uses file metadata and never executes agent programs. A same-named shim can be a false positive. Shell aliases, GUI-only installations and other profiles may be missed. A background thread watches the folders that directly contain a counter file and reads a source when it changed. It does not watch subfolders. The monitor has no upload, telemetry or account login. It does not query conversations, conversation titles, authentication files or API keys. SQLite can read pages containing adjacent fields. While an agent has its database open, SQLite can manage WAL sidecars. The JSON statistics file is parsed in memory. See [security boundaries](SECURITY.md) before using redirected or shared directories.
 
 ## Build and run
 
 Run the following commands from the project root. The last command in each example starts the app. For packaging, see the [release workflow](.github/workflows/release.yml), [publication checks](docs/RELEASES.md#publication-gates) and [source inventory](docs/source-files.txt).
 
-Use CMake 3.24 or newer, Ninja, Git, a C++20 compiler and an existing vcpkg installation. The pinned [manifest](vcpkg.json) resolves SQLite, nlohmann/json and Google Test into the build tree. Dependency downloads may require network access at build time. Use a new build directory when switching toolchains. No system-wide vcpkg integration is required.
+Use CMake 3.24 or newer, Ninja, Git, a C++23 compiler and an existing vcpkg installation. The pinned [manifest](vcpkg.json) resolves SQLite, nlohmann/json and Google Test into the build tree. Dependency downloads may require network access at build time. Use a new build directory when switching toolchains. No system-wide vcpkg integration is required.
 
 ### Windows x64
 
@@ -95,7 +107,7 @@ The unpackaged WinUI build uses [dynamic runtime initialization](https://learn.m
 
 ### Linux
 
-Use a recent GCC or Clang with C++20 support. GTK 4.6 or newer with development headers, GLib/GIO and pkg-config are system dependencies. The preset uses the native architecture.
+Use GCC 14 or newer, or Clang 19 or newer with the GCC 14 library. On Ubuntu 24.04 install `g++-14` and set `CXX=g++-14`. GTK 4.6 or newer with development headers, GLib/GIO and pkg-config are system dependencies. The preset uses the native architecture.
 
 ```sh
 export VCPKG_ROOT=/absolute/path/to/vcpkg

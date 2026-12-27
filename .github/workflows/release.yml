@@ -27,6 +27,8 @@ jobs:
           - platform: linux-x64
             runner: ubuntu-24.04
             preset: linux-release
+            # The default g++ 13 lacks parts of C++23.
+            compiler: g++-14
           - platform: macos-arm64
             runner: macos-15
             preset: macos-release
@@ -39,6 +41,7 @@ jobs:
       VCPKG_ROOT: ${{ github.workspace }}/out/vcpkg
       PRESET: ${{ matrix.preset }}
       PLATFORM: ${{ matrix.platform }}
+      COMPILER: ${{ matrix.compiler }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,8 +67,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev pkg-config ninja-build \
-            dbus-daemon xvfb xauth xdotool python3-dbus python3-gi python3-yaml
+          sudo apt-get install -y --no-install-recommends g++-14 libgtk-4-dev pkg-config ninja-build \
+            dbus-daemon xvfb xauth xdotool imagemagick python3-dbus python3-gi python3-yaml
 
       - name: Test release gates offline
         if: runner.os == 'Linux'
@@ -91,8 +94,15 @@ jobs:
             Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
             Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           }
+          if ($env:COMPILER) { $env:CXX = $env:COMPILER }
+          if ($IsWindows) {
+            python tools/probe_cxx23.py cl /std:c++latest /EHsc /permissive- /Zc:__cplusplus /nologo
+          } else {
+            python3 tools/probe_cxx23.py ($env:CXX ? $env:CXX : 'c++') -std=c++23
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:VCPKG_ROOT = (Resolve-Path out/vcpkg).Path
-          cmake --preset $env:PRESET "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DBUILD_TESTING=ON -DAUM_BUILD_GUI=ON
+          cmake --preset $env:PRESET "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DBUILD_TESTING=ON -DAUM_BUILD_GUI=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build $env:BUILD_DIR --config Release --parallel 3
 
@@ -122,7 +132,7 @@ jobs:
             echo "Unexpected dynamic library search path"
             exit 1
           fi
-          dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/linux_desktop.py "$app"
+          dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/linux_desktop.py "$app" "$BUILD_DIR/tests/waiting_program"
 
       - name: Package and verify the archive
         id: package
@@ -203,5 +213,5 @@ jobs:
           [[ ${#assets[@]} -eq 8 ]] || exit 1
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "Agent Usage Monitor $GITHUB_REF_NAME" \
-            --notes "Choose the archive for your OS and CPU. Verify its SHA-256 before extraction. These builds are unsigned. The macOS bundles are not notarized." \
+            --notes "See [what changed](https://github.com/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md). Choose the archive for your OS and CPU. Verify its SHA-256 before extraction. These builds are unsigned. The macOS bundles are not notarized." \
             "${assets[@]}"

@@ -1,5 +1,10 @@
 # Run in a separate Windows PowerShell process with a desktop and WinUI 3.
-param([Parameter(Mandatory)][string]$Executable, [switch]$Keyboard)
+param(
+    [Parameter(Mandatory)][string]$Executable,
+    # Path of the built waiting_program. Without it, the live view is not tested.
+    [string]$Agents = '',
+    [switch]$Keyboard
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 Add-Type -TypeDefinition @'
@@ -90,6 +95,8 @@ $directory = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPa
 $cache = Join-Path $directory.FullName 'stats-cache.json'
 $shim = Join-Path $directory.FullName 'gemini.cmd'
 $app = $null
+$fake = $null
+$claudeCommand = Join-Path $directory.FullName '.local\bin\claude.exe'
 try {
     Set-Content -LiteralPath $shim -Encoding Ascii -Value 'exit 1'
     Set-Content -LiteralPath $cache -Encoding Ascii -Value '{"modelUsage":{"m":{"inputTokens":251,"outputTokens":51}},"totalSessions":3}'
@@ -100,6 +107,8 @@ try {
         $start.EnvironmentVariables[$name] = $directory.FullName
     }
     $start.EnvironmentVariables['PATH'] = "$($directory.FullName);$env:SystemRoot\System32"
+    # Hides the real agents of this computer.
+    $start.EnvironmentVariables['AUM_TEST_ROOT'] = "$PID"
     $app = [System.Diagnostics.Process]::Start($start)
     Wait-MonitorState { [MonitorTest]::Find($app.Id, 'Local usage') -ne [IntPtr]::Zero } 'Missing panel'
     $panel = [MonitorTest]::Find($app.Id, 'Local usage')
@@ -169,6 +178,26 @@ try {
     Write-Output 'Expand/collapse, independent headers and adaptive height OK'
     Invoke-MonitorButton $panel 'Open'
     Wait-MonitorState { [MonitorTest]::IsWindowVisible($main) -and (Test-MonitorText $main '3\s+sessions') } 'Missing detailed metric'
+    Set-Content -LiteralPath $cache -Encoding Ascii -Value '{"modelUsage":{"m":{"inputTokens":88,"outputTokens":9}},"totalSessions":3}'
+    Wait-MonitorState { Test-MonitorText $main '88\s+tokens' } 'A change did not appear by itself'
+    if (Test-MonitorText $main '251\s+tokens') { throw 'Stale data after an automatic update' }
+    Write-Output 'Automatic update OK'
+    if ($Agents) {
+        Wait-MonitorState { Test-MonitorText $main 'No agents are running' } 'Missing live view'
+        New-Item -ItemType Directory -Path (Split-Path $claudeCommand) | Out-Null
+        Copy-Item -LiteralPath $Agents -Destination $claudeCommand
+        $helper = New-Object System.Diagnostics.ProcessStartInfo
+        $helper.FileName = $claudeCommand
+        $helper.UseShellExecute = $false
+        $helper.CreateNoWindow = $true
+        $helper.RedirectStandardInput = $true
+        $fake = [System.Diagnostics.Process]::Start($helper)
+        Wait-MonitorState { Test-MonitorText $main "^Claude Code, Confirmed, Running for .*PID $($fake.Id)$" } 'The running agent did not appear'
+        $fake.StandardInput.Close()
+        $fake.WaitForExit()
+        Wait-MonitorState { !(Test-MonitorText $main 'PID ') -and (Test-MonitorText $main 'No agents are running') } 'The ended agent did not disappear'
+        Write-Output 'Live agents OK'
+    }
     Set-Content -LiteralPath $cache -Encoding Ascii -Value '{"modelUsage":{"m":{"inputTokens":46,"outputTokens":7}}}'
     Invoke-MonitorButton $main 'Refresh'
     Wait-MonitorState { Test-MonitorText $main '46\s+tokens' } 'Refresh failed'
@@ -188,6 +217,12 @@ try {
     throw
 } finally {
     if ($app -and !$app.HasExited) { $app.Kill() }
+    if ($fake -and !$fake.HasExited) { $fake.StandardInput.Close(); $fake.WaitForExit() }
+    if (Test-Path -LiteralPath $claudeCommand) {
+        Remove-Item -LiteralPath $claudeCommand
+        Remove-Item -LiteralPath (Split-Path $claudeCommand)
+        Remove-Item -LiteralPath (Join-Path $directory.FullName '.local')
+    }
     if (Test-Path -LiteralPath $cache) { Remove-Item -LiteralPath $cache }
     if (Test-Path -LiteralPath $shim) { Remove-Item -LiteralPath $shim }
     if (!(Get-ChildItem -Force -LiteralPath $directory.FullName)) { Remove-Item -LiteralPath $directory.FullName }

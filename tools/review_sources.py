@@ -1,4 +1,4 @@
-"""Verify source files and reviewed README images offline."""
+"""Verify source files and reviewed images offline."""
 
 import argparse
 import hashlib
@@ -9,19 +9,13 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "docs" / "source-files.txt"
+# Exact PNGs in sha256sum format. Add one only after inspecting its pixels and metadata.
+IMAGES = ROOT / "docs" / "reviewed-images.txt"
 LOCAL_DIRS = {".git", ".vs", ".vscode", ".idea", "out", "build", "dist", "packages",
               "vcpkg_installed", "__pycache__", "CMakeFiles", "Testing"}
 SOURCE_TYPES = {".cpp", ".h", ".mm", ".manifest", ".rc", ".xaml", ".cmake", ".md", ".py", ".ps1"}
-SPECIAL_FILES = {".gitattributes", ".gitignore", "CMakePresets.json", "vcpkg.json",
-                 ".github/workflows/release.yml", "docs/source-files.txt"}
-# Pin the exact PNGs after inspecting both the visible content and metadata.
-REVIEWED_IMAGES = {
-    "docs/images/agent-usage-monitor.png": "f7a71dac42363165f7282b5691fb5dc6bca09c437172fb3291b5ea4514193a18",
-    "docs/images/linux-panel.png": "9f46315917f9690bce75f2e78b9fcf77f1260a2b7c99169ab7be1c9b04cef911",
-    "docs/images/linux-window.png": "28c6161cdde5e03a17cd0dddedbed8e26eb70eafd312eaf119a6790c5549ef3b",
-    "docs/images/windows-panel.png": "d8da61beea65212fc1fd7f0ff75b1a597f8a9aab0318efb84358d832c599dc71",
-    "docs/images/windows-window.png": "063da82b6f7c37fdc56c3482db9ee3bfa22485acb2dd27f34d8e96272a82d40d",
-}
+SPECIAL_FILES = {".clang-tidy", ".gitattributes", ".gitignore", "CMakePresets.json", "vcpkg.json", "benchmarks/budget.json",
+                 ".github/workflows/release.yml", "docs/reviewed-images.txt", "docs/source-files.txt"}
 SENSITIVE = re.compile(
     rb"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|sk-(?:proj-)?)[a-zA-Z0-9_-]{20,}"
     rb"|AKIA[A-Z0-9]{16}|(?i:(?:api[_-]?key|password|access[_-]?token)\s*[:=]\s*['\"][^'\"]{8,})"
@@ -29,10 +23,23 @@ SENSITIVE = re.compile(
 )
 
 
+def reviewed_images():
+    images = {}
+    for line in IMAGES.read_text(encoding="utf-8").splitlines():
+        match = re.fullmatch(r"([0-9a-f]{64})  (docs/(?:[a-z0-9-]+/)+[a-z0-9-]+\.png)", line)
+        if not match or match[2] in images:
+            raise ValueError("Invalid or repeated line in the reviewed image list")
+        images[match[2]] = match[1]
+    return images
+
+
 def check(show_hashes):
     names = MANIFEST.read_text(encoding="utf-8").splitlines()
     if names != sorted(set(names)):
         raise ValueError("The inventory must be sorted and unique")
+    images = reviewed_images()
+    if not set(images) <= set(names):
+        raise ValueError("The reviewed image list names a file outside the inventory")
 
     actual = set()
     for base, dirs, files in os.walk(ROOT, followlinks=False):
@@ -50,15 +57,15 @@ def check(show_hashes):
 
     for name in names:
         path = ROOT / name
-        if (name not in REVIEWED_IMAGES and name not in SPECIAL_FILES and
+        if (name not in images and name not in SPECIAL_FILES and
                 path.name != "CMakeLists.txt" and path.suffix not in SOURCE_TYPES):
             raise ValueError(f"Unexpected file type in {name}")
         if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
             raise ValueError(f"Unexpected link or file type in {name}")
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
-        if name in REVIEWED_IMAGES:
-            if digest != REVIEWED_IMAGES[name]:
+        if name in images:
+            if digest != images[name]:
                 raise ValueError(f"Image changed, review its pixels and metadata: {name}")
         else:
             data.decode("utf-8")

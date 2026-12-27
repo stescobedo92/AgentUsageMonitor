@@ -1,0 +1,28 @@
+# Run on a build folder with compile_commands.json. See docs/ERROR-HANDLING.md.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  cppcoreguidelines-*,
+  modernize-*,
+  performance-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -cppcoreguidelines-pro-type-union-access,
+  -cppcoreguidelines-pro-type-vararg,
+  -modernize-use-designated-initializers,
+  -modernize-use-trailing-return-type,
+  -performance-no-int-to-ptr
+# Reasons for the checks that are off:
+# - easily-swappable-parameters: system callbacks fix the parameter order.
+# - avoid-magic-numbers: mostly margins, sizes and resource limits that are named or explained in place.
+# - constant-array-index and unchecked-container-access: each index comes from the size of the same
+#   container or is checked before.
+# - reinterpret-cast, union-access, vararg and int-to-ptr: the Win32, GLib and SQLite interfaces
+#   require them.
+# - designated-initializers and trailing-return-type: style preferences.
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'AgentUsageMonitor/(core|platform|collectors|process|hooks|notify|history|ipc|cli|ui)/'

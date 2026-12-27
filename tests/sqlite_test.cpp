@@ -2,6 +2,8 @@
 
 #include <sqlite3.h>
 
+#include <chrono>
+#include <future>
 #include <memory>
 
 namespace aum::test {
@@ -39,6 +41,40 @@ TEST_F(Counters, IncludesArchivedThreadsWithoutReadingOtherFields) {
     EXPECT_EQ(result.status, Status::ready);
     EXPECT_EQ(result.metrics, (std::vector<Measurement>{{Metric::total, 17}}));
     EXPECT_EQ(readCodex(file).metrics, result.metrics);
+}
+
+TEST_F(Counters, StoppedReaderReturnsNothing) {
+    execute("CREATE TABLE threads(tokens_used INTEGER); INSERT INTO threads VALUES(5);");
+    const auto stopped = readCodex(file, stoppedToken());
+    EXPECT_EQ(stopped.status, Status::inaccessible);
+    EXPECT_TRUE(stopped.metrics.empty());
+}
+
+TEST_F(Counters, StopInterruptsARunningQuery) {
+    execute("CREATE TABLE threads(tokens_used INTEGER);"
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<300000)"
+            "INSERT INTO threads SELECT 1 FROM n;");
+    using Clock = std::chrono::steady_clock;
+    const auto begin = Clock::now();
+    EXPECT_EQ(readCodex(file).metrics, (std::vector<Measurement>{{Metric::total, 300000}}));
+    const auto complete = Clock::now() - begin;
+    // A busy computer can delay the request until the query has finished, so try again.
+    bool interrupted = false;
+    for (int attempt = 0; attempt < 20 && !interrupted; ++attempt) {
+        std::promise<void> started;
+        Usage usage{Status::ready};
+        {
+            const Worker worker([&](const StopToken& stop) {
+                started.set_value();
+                usage = readCodex(file, stop);
+            });
+            started.get_future().wait();
+            std::this_thread::sleep_for(complete / 10);
+        }
+        interrupted = usage.status == Status::inaccessible;
+        EXPECT_EQ(usage.metrics.empty(), interrupted);
+    }
+    EXPECT_TRUE(interrupted);
 }
 
 TEST_F(Counters, ZeroDefaultsNullsAndEmptyTablesAreNotMeasurements) {

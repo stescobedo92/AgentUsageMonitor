@@ -5,7 +5,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 
-WINDOWS = Path(__file__).resolve().parents[1] / "AgentUsageMonitor/windows"
+WINDOWS = Path(__file__).resolve().parents[1] / "AgentUsageMonitor/ui/windows"
 XAML = "{http://schemas.microsoft.com/winfx/2006/xaml}"
 AGENTS = {"Codex", "Claude Code", "OpenCode", "Gemini CLI", "GitHub Copilot CLI"}
 
