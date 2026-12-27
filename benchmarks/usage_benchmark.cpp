@@ -1,5 +1,6 @@
 // Latency of the local readers with generated files. Never touches a real profile.
 #include "collectors/readers.h"
+#include "process/agents.h"
 #include "ui/report.h"
 
 #include <benchmark/benchmark.h>
@@ -182,4 +183,48 @@ void fullReport(benchmark::State& state) {
     }
 }
 BENCHMARK(fullReport)->Arg(100)->Arg(10000)->Arg(100000)->Unit(benchmark::kMillisecond);
+// The programs of this computer. Only the time is reported.
+void runningPrograms(benchmark::State& state) {
+    const auto table = aum::systemProcesses();
+    std::size_t count = 0;
+    for (auto _ : state) {
+        const auto list = table->list({});
+        count = list.entries.size();
+    }
+    state.counters["programs"] = static_cast<double>(count);
+}
+BENCHMARK(runningPrograms)->Unit(benchmark::kMillisecond);
+
+// The same with the search for agents, as repeated while a window is open.
+void runningAgents(benchmark::State& state) {
+    auto finder = aum::localAgentFinder(aum::localInstallFolders());
+    for (auto _ : state) benchmark::DoNotOptimize(finder.find());
+}
+BENCHMARK(runningAgents)->Unit(benchmark::kMillisecond);
+
+// A fixed list with one agent among a hundred programs. Shows the growth without the system.
+class GeneratedTable final : public aum::ProcessTable {
+public:
+    explicit GeneratedTable(std::int64_t count) {
+        list_.taken = 1'000'000;
+        for (std::int64_t i = 1; i <= count; ++i) {
+            const auto id = static_cast<std::uint32_t>(i);
+            list_.entries.push_back({id, id / 2, id, i % 100 == 0 ? "claude" : "program"});
+        }
+    }
+    aum::ProcessList list(const aum::StopToken&) override { return list_; }
+    aum::ProcessDetails details(const aum::ProcessEntry& entry, const aum::ProcessList&, aum::Detail) override {
+        return {aum::Access::granted, entry.created, {}};
+    }
+
+private:
+    aum::ProcessList list_;
+};
+
+void agentSearch(benchmark::State& state) {
+    aum::AgentFinder finder(std::make_unique<GeneratedTable>(state.range(0)), {});
+    for (auto _ : state) benchmark::DoNotOptimize(finder.find());
+    state.SetComplexityN(state.range(0));
+}
+BENCHMARK(agentSearch)->Arg(500)->Arg(5000)->Arg(50000)->Unit(benchmark::kMillisecond)->Complexity(benchmark::oN);
 } // namespace

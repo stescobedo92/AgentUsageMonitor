@@ -34,6 +34,9 @@ class BudgetTest(unittest.TestCase):
         self.assertTrue(self.passes({"work/100": 1, "still/10": 1, "still/1000": 1.1}))
         self.assertFalse(self.passes({"work/100": 1, "still/10": 1, "still/1000": 10}))
 
+    def test_a_benchmark_without_a_size_has_no_growth(self):
+        self.assertTrue(self.passes({"work/100": 1, "whole": 5}))
+
     def test_failed_benchmark_is_not_a_result(self):
         failed = document({"work/100": 1})
         failed["benchmarks"][0]["error_occurred"] = True

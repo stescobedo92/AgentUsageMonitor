@@ -34,7 +34,8 @@ def growth(times):
     families = defaultdict(list)
     for name, time in times.items():
         family, _, size = name.partition("/")
-        families[family].append((int(size), time))
+        if size:
+            families[family].append((int(size), time))
     exponents = {}
     for family, points in families.items():
         if len(points) > 1:
@@ -56,6 +57,8 @@ def evaluate_app(limits, interface, measured):
               "private_mib": measured["at_rest"]["private_mib"]}
     if "cpu_ms" in measured["idle"]:
         values["idle_cpu_ms_per_s"] = measured["idle"]["cpu_ms"] / measured["idle_seconds"]
+    if "cpu_ms" in measured.get("visible", {}):
+        values["visible_cpu_ms_per_s"] = measured["visible"]["cpu_ms"] / measured["idle_seconds"]
     for name, limit in limits["app"][interface].items():
         if name in values:
             yield f"{interface} {name}", values[name], limit, ""

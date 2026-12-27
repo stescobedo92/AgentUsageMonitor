@@ -12,11 +12,13 @@
     "fullReport/100000": {"windows": 200, "linux": 120},
     "codexRows/1000000": {"windows": 1600, "linux": 360},
     "openCodeRows/100000": {"windows": 240, "linux": 80},
-    "claudeModels/7000": {"windows": 45, "linux": 18}
+    "claudeModels/7000": {"windows": 45, "linux": 18},
+    "runningAgents": {"windows": 70, "linux": 5},
+    "agentSearch/5000": {"windows": 0.8, "linux": 0.4}
   },
   "app": {
-    "winui": {"executable_bytes": 2500000, "startup_ms": 360, "private_mib": 110, "idle_cpu_ms_per_s": 1},
-    "classic": {"executable_bytes": 2300000, "startup_ms": 60, "private_mib": 12, "idle_cpu_ms_per_s": 1},
-    "gtk": {"executable_bytes": 1000000, "startup_ms": 180, "private_mib": 90, "idle_cpu_ms_per_s": 1}
+    "winui": {"executable_bytes": 2500000, "startup_ms": 360, "private_mib": 110, "idle_cpu_ms_per_s": 1, "visible_cpu_ms_per_s": 10},
+    "classic": {"executable_bytes": 2300000, "startup_ms": 60, "private_mib": 12, "idle_cpu_ms_per_s": 1, "visible_cpu_ms_per_s": 10},
+    "gtk": {"executable_bytes": 1000000, "startup_ms": 180, "private_mib": 90, "idle_cpu_ms_per_s": 1, "visible_cpu_ms_per_s": 5}
   }
 }
