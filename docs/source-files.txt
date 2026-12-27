@@ -58,6 +58,7 @@ CMakePresets.json
 README.md
 SECURITY.md
 benchmarks/CMakeLists.txt
+benchmarks/budget.json
 benchmarks/usage_benchmark.cpp
 cmake/Packaging.cmake
 docs/ARCHITECTURE.md
@@ -76,6 +77,7 @@ docs/adr/0006-cxx23.md
 docs/adr/0007-ownership-and-failures.md
 docs/adr/0008-watch-and-verify.md
 docs/analysis/baseline.md
+docs/analysis/complexity-budget.md
 docs/analysis/cpp23-feature-matrix.md
 docs/analysis/fusion-matrix.md
 docs/analysis/threat-model.md
@@ -107,6 +109,7 @@ docs/screenshots/error-states/winui-unavailable-panel.png
 docs/screenshots/error-states/winui-unavailable-window.png
 docs/source-files.txt
 tests/CMakeLists.txt
+tests/budget_test.py
 tests/collector_test.cpp
 tests/core_test.cpp
 tests/detection_test.cpp
@@ -126,6 +129,7 @@ tests/windows_desktop.ps1
 tests/windows_test.cpp
 tools/capture_linux.py
 tools/capture_windows.ps1
+tools/check_budget.py
 tools/check_layers.py
 tools/measure_app.py
 tools/probe_cxx23.py

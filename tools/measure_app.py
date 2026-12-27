@@ -34,6 +34,7 @@ class Windows:
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         self.callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         self.user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        self.user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
         self.user.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
         for name in ("K32GetProcessMemoryInfo", "GetProcessTimes", "QueryProcessCycleTime", "GetProcessHandleCount"):
             getattr(self.kernel, name).restype = wintypes.BOOL
@@ -43,8 +44,8 @@ class Windows:
         values["PATH"] = f"{profile / 'bin'};{os.environ['SystemRoot']}\\System32"
         return values
 
-    def ready(self, process):
-        found = set()
+    def windows(self, process):
+        found = {}
 
         def visit(window, _):
             owner = self.w.DWORD()
@@ -52,11 +53,18 @@ class Windows:
             if owner.value == process.pid:
                 text = self.c.create_unicode_buffer(128)
                 self.user.GetWindowTextW(window, text, 128)
-                found.add(text.value)
+                found[text.value] = window
             return True
 
         self.user.EnumWindows(self.callback(visit), 0)
-        return self.titles <= found
+        return found
+
+    def ready(self, process):
+        return self.titles <= self.windows(process).keys()
+
+    def open(self, process):
+        # The message that Windows sends when the notification icon is selected.
+        self.user.PostMessageW(self.windows(process)["Agent Usage Monitor"], 0x8001, 0, 0x10400)
 
     def sample(self, process):
         c, w = self.c, self.w
@@ -119,18 +127,27 @@ class Linux:
         self.context.iteration(False)
         # Forget each new item after one check. Items of stopped runs have no owner.
         items, self.watcher.items = self.watcher.items, set()
-        return any(self.daemon.GetConnectionUnixProcessID(item) == process.pid for item in items
-                   if self.bus.name_has_owner(item))
+        self.current = next((item for item in items if self.bus.name_has_owner(item) and
+                             self.daemon.GetConnectionUnixProcessID(item) == process.pid), None)
+        return self.current is not None
+
+    def open(self, _):
+        import dbus
+        dbus.Interface(self.bus.get_object(self.current, "/StatusNotifierItem"),
+                       "org.kde.StatusNotifierItem").Activate(0, 0)
 
     def sample(self, process):
         base = Path("/proc") / str(process.pid)
         fields = (base / "stat").read_text().rpartition(")")[2].split()
         rollup = dict(line.split(":", 1) for line in (base / "smaps_rollup").read_text().splitlines()[1:])
-        status = dict(line.split(":", 1) for line in (base / "status").read_text().splitlines())
+        # The process file counts only the first thread.
+        threads = {task.name: dict(line.split(":", 1) for line in (task / "status").read_text().splitlines())
+                   for task in (base / "task").iterdir()}
         kib = lambda key: int(rollup[key].split()[0]) / 1024
         return {"cpu_ms": (int(fields[11]) + int(fields[12])) * 1000 / os.sysconf("SC_CLK_TCK"),
                 "private_mib": kib("Private_Clean") + kib("Private_Dirty"), "resident_mib": kib("Rss"),
-                "wakeups": int(status["voluntary_ctxt_switches"]), "handles": len(list((base / "fd").iterdir()))}
+                "wakeups": {name: int(thread["voluntary_ctxt_switches"]) for name, thread in threads.items()},
+                "threads": len(threads), "handles": len(list((base / "fd").iterdir()))}
 
 
 def launch(platform, executable, home, profile):
@@ -162,6 +179,7 @@ def main():
     parser.add_argument("--runs", type=int, default=15)
     parser.add_argument("--settle", type=float, default=8)
     parser.add_argument("--idle", type=float, default=30)
+    parser.add_argument("--open", action="store_true", help="open the panel first, so the numbers are loaded")
     parser.add_argument("--titles", nargs="+", default=["Agent Usage Monitor", "Local usage"],
                         help="Windows that must exist (Windows only)")
     options = parser.parse_args()
@@ -177,12 +195,20 @@ def main():
             startup.append(elapsed)
         process, _ = launch(platform, executable, home, profile)
         try:
+            if options.open:
+                platform.open(process)
             time.sleep(options.settle)
             before = platform.sample(process)
             time.sleep(options.idle)
+            if process.poll() is not None:
+                raise RuntimeError(f"The app ended during the measurement with code {process.returncode}")
             after = platform.sample(process)
         finally:
             stop(process)
+    if "wakeups" in after:
+        # Threads that ended in between are not counted.
+        after["wakeups"] = sum(count - before["wakeups"].get(name, 0) for name, count in after["wakeups"].items())
+        before["wakeups"] = 0
     counters = {"cpu_ms", "megacycles", "wakeups"}
     result = {
         "executable_bytes": executable.stat().st_size,

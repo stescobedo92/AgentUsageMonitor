@@ -42,6 +42,8 @@ Not run:
 
 The WinUI package also contains a 394,080-byte bootstrap library. Startup ends when the windows exist or the tray icon is registered. A cold file cache was not measured because it needs a restart or administrator rights.
 
+The wakeups count only the main thread. The script now counts all threads.
+
 The app is idle because it does nothing between manual refreshes. It cannot notice a change by itself.
 
 ## Reading latency

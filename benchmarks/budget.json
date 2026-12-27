@@ -1,0 +1,22 @@
+{
+  "about": "Upper limits, about three times the values of the reference computer. Times are medians in milliseconds.",
+  "growth": {
+    "default": 1.5,
+    "unchangedSources": 0.2
+  },
+  "benchmarks": {
+    "unchangedSources/100000": {"windows": 6, "linux": 0.3},
+    "detectionUnchanged/50": {"windows": 2.5, "linux": 0.3},
+    "detectionDirectories/50": {"windows": 35, "linux": 1.5},
+    "fullReport/100": {"windows": 12, "linux": 0.6},
+    "fullReport/100000": {"windows": 200, "linux": 120},
+    "codexRows/1000000": {"windows": 1600, "linux": 360},
+    "openCodeRows/100000": {"windows": 240, "linux": 80},
+    "claudeModels/7000": {"windows": 45, "linux": 18}
+  },
+  "app": {
+    "winui": {"executable_bytes": 2500000, "startup_ms": 360, "private_mib": 110, "idle_cpu_ms_per_s": 1},
+    "classic": {"executable_bytes": 2300000, "startup_ms": 60, "private_mib": 12, "idle_cpu_ms_per_s": 1},
+    "gtk": {"executable_bytes": 1000000, "startup_ms": 180, "private_mib": 90, "idle_cpu_ms_per_s": 1}
+  }
+}
