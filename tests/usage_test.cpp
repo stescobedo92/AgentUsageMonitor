@@ -94,6 +94,14 @@ TEST_F(Claude, AcceptsTheDepthLimitButNotMore) {
     EXPECT_EQ(parse(nested(33)).status, Status::incompatible);
 }
 
+TEST_F(Claude, StoppedReaderReturnsNothing) {
+    parse(R"({"modelUsage":{"m":{"inputTokens":1,"outputTokens":1}}})");
+    const auto usage = readClaude(directory / "stats-cache.json", stoppedToken());
+    EXPECT_EQ(usage.status, Status::inaccessible);
+    EXPECT_TRUE(usage.metrics.empty());
+    EXPECT_TRUE(buildReport({{}, {}, directory, {}}, stoppedToken()).sections.empty());
+}
+
 TEST_F(Claude, BoundsInputSizeAndNesting) {
     EXPECT_EQ(parse(std::string(4 * 1024 * 1024 + 1, ' ')).status, Status::inaccessible);
     EXPECT_EQ(parse(std::string(60, '[') + std::string(60, ']')).status, Status::incompatible);

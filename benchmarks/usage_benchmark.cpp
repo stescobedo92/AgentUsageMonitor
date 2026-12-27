@@ -72,10 +72,10 @@ void createClaude(const fs::path& directory, std::int64_t models) {
     if (!out.flush()) throw std::runtime_error("Unable to write a cache");
 }
 
-template <aum::Usage (*Read)(const fs::path&)>
+template <aum::Reader Read>
 void readFile(benchmark::State& state, const fs::path& file) {
     for (auto _ : state) {
-        auto usage = Read(file);
+        auto usage = Read(file, {});
         if (usage.status != aum::Status::ready) {
             state.SkipWithError("The reader rejected the generated file");
             break;

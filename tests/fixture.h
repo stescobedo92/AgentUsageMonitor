@@ -44,4 +44,11 @@ protected:
     }
 };
 
+// A token whose worker has already been asked to stop.
+inline StopToken stoppedToken() {
+    StopToken token;
+    { const Worker worker([&](const StopToken& own) { token = own; }); }
+    return token;
+}
+
 } // namespace aum::test

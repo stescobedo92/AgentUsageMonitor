@@ -1,7 +1,10 @@
 #include "list.h"
+#include "platform/resource.h"
 
 #include <commctrl.h>
 #include <uxtheme.h>
+
+#include <array>
 #include <set>
 
 namespace aum {
@@ -10,11 +13,13 @@ std::wstring wide(std::string_view text) {
     if (text.empty()) {
         return {};
     }
-    const int bytes = static_cast<int>(text.size());
-    const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), bytes, nullptr, 0);
-    std::wstring result(size, L'\0');
-    if (size > 0) {
-        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), bytes, result.data(), size);
+    const auto convert = [text](wchar_t* output, int size) {
+        return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
+                                   output, size);
+    };
+    std::wstring result(convert(nullptr, 0), L'\0');
+    if (!result.empty()) {
+        convert(result.data(), static_cast<int>(result.size()));
     }
     return result;
 }
@@ -26,7 +31,8 @@ void setupList(HWND list) {
     for (const auto* name : {L"Metric", L"Total", L"Unit"}) {
         LVCOLUMNW column{};
         column.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
-        column.pszText = const_cast<wchar_t*>(name);
+        // The control copies the text and does not write to it.
+        column.pszText = const_cast<wchar_t*>(name); // NOLINT(cppcoreguidelines-pro-type-const-cast)
         column.cx = 100;
         column.fmt = index == 1 ? LVCFMT_RIGHT : LVCFMT_LEFT;
         ListView_InsertColumn(list, index, &column);
@@ -51,13 +57,13 @@ bool populate(HWND list, const Report& report, bool compact, bool grouped) {
     std::set<std::wstring> expanded;
     if (compact && grouped) {
         for (int i = 0; i < ListView_GetGroupCount(list); ++i) {
-            wchar_t title[128]{};
+            std::array<wchar_t, 128> title{};
             LVGROUP prior{};
             prior.cbSize = sizeof(prior);
             prior.mask = LVGF_HEADER | LVGF_STATE;
             prior.stateMask = LVGS_COLLAPSED;
-            prior.pszHeader = title;
-            prior.cchHeader = 128;
+            prior.pszHeader = title.data();
+            prior.cchHeader = static_cast<int>(title.size());
             if (ListView_GetGroupInfoByIndex(list, i, &prior) && !(prior.state & LVGS_COLLAPSED)) {
                 expanded.insert(prior.pszHeader);
             }
@@ -117,10 +123,12 @@ bool populate(HWND list, const Report& report, bool compact, bool grouped) {
 
 bool displayList(HWND list, const Report& report, bool compact) {
     SendMessageW(list, WM_SETREDRAW, FALSE, 0);
-    const bool success = populate(list, report, compact, true) || populate(list, report, compact, false);
-    SendMessageW(list, WM_SETREDRAW, TRUE, 0);
-    RedrawWindow(list, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
-    return success;
+    // Without this the list would stay frozen after a failure.
+    const ScopeExit resume([list] {
+        SendMessageW(list, WM_SETREDRAW, TRUE, 0);
+        RedrawWindow(list, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_FRAME);
+    });
+    return populate(list, report, compact, true) || populate(list, report, compact, false);
 }
 
 } // namespace aum

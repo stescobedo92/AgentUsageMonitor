@@ -9,7 +9,7 @@
 namespace aum {
 namespace {
 
-HICON makeIcon() {
+Icon makeIcon() {
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = iconSize;
@@ -17,28 +17,19 @@ HICON makeIcon() {
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     void* bits = nullptr;
-    const auto image = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (!image) {
-        return nullptr;
-    }
+    const Bitmap image(CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &bits, nullptr, 0));
+    const Bitmap mask(CreateBitmap(iconSize, iconSize, 1, 1, nullptr));
+    if (!image || !mask) return Icon{};
     std::memcpy(bits, iconPixels.data(), sizeof(iconPixels));
-    const auto mask = CreateBitmap(iconSize, iconSize, 1, 1, nullptr);
-    ICONINFO icon{TRUE, 0, 0, mask, image};
-    const auto result = mask ? CreateIconIndirect(&icon) : nullptr;
-    DeleteObject(image);
-    if (mask) {
-        DeleteObject(mask);
-    }
-    return result;
+    // The new icon copies both bitmaps.
+    ICONINFO icon{TRUE, 0, 0, mask.get(), image.get()};
+    return Icon(CreateIconIndirect(&icon));
 }
 
 } // namespace
 
 Tray::~Tray() {
     detach();
-    if (data_.hIcon) {
-        DestroyIcon(data_.hIcon);
-    }
 }
 
 void Tray::detach() {
@@ -50,8 +41,9 @@ void Tray::detach() {
 
 void Tray::attach(HWND window) {
     detach();
-    if (!data_.hIcon) {
-        data_.hIcon = makeIcon();
+    if (!icon_) {
+        icon_ = makeIcon();
+        data_.hIcon = icon_.get();
         SendMessageW(window, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(data_.hIcon));
         SendMessageW(window, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(data_.hIcon));
     }
@@ -61,7 +53,7 @@ void Tray::attach(HWND window) {
     data_.uCallbackMessage = notification;
     data_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     wcscpy_s(data_.szTip, L"Agent Usage Monitor");
-    active_ = data_.hIcon && Shell_NotifyIconW(NIM_ADD, &data_);
+    active_ = icon_ && Shell_NotifyIconW(NIM_ADD, &data_);
     data_.uVersion = NOTIFYICON_VERSION_4;
     modern_ = active_ && Shell_NotifyIconW(NIM_SETVERSION, &data_);
 }
@@ -82,7 +74,8 @@ Action Tray::handle(WPARAM position, LPARAM event) const {
     if (!modern_ || (point.x == -1 && point.y == -1)) {
         GetCursorPos(&point);
     }
-    const HMENU menu = CreatePopupMenu();
+    const Menu popup(CreatePopupMenu());
+    const auto menu = popup.get();
     if (!menu) {
         return Action::open;
     }
@@ -95,7 +88,6 @@ Action Tray::handle(WPARAM position, LPARAM event) const {
     const int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
                                        point.x, point.y, 0, data_.hWnd, nullptr);
     PostMessageW(data_.hWnd, WM_NULL, 0, 0);
-    DestroyMenu(menu);
     if (command == 1) {
         return Action::open;
     }
@@ -131,7 +123,7 @@ void Tray::showWidget(HWND widget, int contentHeight) const {
         RECT client{};
         GetClientRect(widget, &client);
         const auto frame = bounds.bottom - bounds.top - client.bottom;
-        const auto maximum = std::min<int>(MulDiv(710, GetDpiForWindow(widget), 96),
+        const auto maximum = std::min<int>(scaled(710, widget),
                                            (work.bottom - work.top) * 85 / 100);
         height = std::min<LONG>(contentHeight + frame, maximum);
     }

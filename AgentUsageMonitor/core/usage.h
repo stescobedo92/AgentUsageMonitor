@@ -7,7 +7,7 @@
 
 namespace aum {
 
-enum class Metric {
+enum class Metric : std::uint8_t {
     total, input, output, reasoning, cacheRead, cacheWrite, searches, sessions, messages
 };
 
@@ -17,7 +17,7 @@ struct Measurement {
     bool operator==(const Measurement&) const = default;
 };
 
-enum class Status { ready, partial, missing, empty, incompatible, inaccessible, unsupported };
+enum class Status : std::uint8_t { ready, partial, missing, empty, incompatible, inaccessible, unsupported };
 
 // A metric that cannot be measured is absent. It is never reported as zero.
 struct Usage {
@@ -28,11 +28,11 @@ struct Usage {
 };
 
 // Text for people. O(1), thread-safe and never throws.
-std::string_view description(Status status);
-std::string_view label(Metric metric);
-std::string_view unit(Metric metric, std::uint64_t amount);
+[[nodiscard]] std::string_view description(Status status);
+[[nodiscard]] std::string_view label(Metric metric);
+[[nodiscard]] std::string_view unit(Metric metric, std::uint64_t amount);
 
 // Groups digits with spaces. O(digits), thread-safe. Throws only std::bad_alloc.
-std::string formatNumber(std::uint64_t amount);
+[[nodiscard]] std::string formatNumber(std::uint64_t amount);
 
 } // namespace aum

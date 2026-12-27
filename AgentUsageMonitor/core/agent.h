@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -46,10 +47,8 @@ constexpr const AgentInfo& agentInfo(AgentId id) noexcept {
 
 // Exact match over the fixed catalog, so O(1) for any input. Thread-safe.
 constexpr std::optional<AgentId> findAgent(std::string_view key) noexcept {
-    for (const auto& agent : agentCatalog) {
-        if (agent.key == key) return agent.id;
-    }
-    return std::nullopt;
+    const auto found = std::ranges::find(agentCatalog, key, &AgentInfo::key);
+    return found == agentCatalog.end() ? std::nullopt : std::optional(found->id);
 }
 
 } // namespace aum

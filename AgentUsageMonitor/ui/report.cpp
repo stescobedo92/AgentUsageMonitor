@@ -1,6 +1,8 @@
 #include "ui/report.h"
 #include "collectors/readers.h"
+#include "platform/error.h"
 
+#include <array>
 #include <chrono>
 #include <ctime>
 #include <utility>
@@ -15,9 +17,8 @@ std::string localTime() {
 #else
     localtime_r(&now, &local);
 #endif
-    char time[12]{};
-    std::strftime(time, sizeof time, "%H:%M:%S", &local);
-    return time;
+    std::array<char, 12> time{};
+    return {time.data(), std::strftime(time.data(), time.size(), "%H:%M:%S", &local)};
 }
 
 Section present(const Agent& agent, const Usage& usage) {
@@ -55,13 +56,14 @@ std::string Section::heading(bool compact) const {
     return title;
 }
 
-Report buildReport(const Locations& locations) {
+Report buildReport(const Locations& locations, const StopToken& stop) {
     Report result;
     result.updated = localTime();
     std::size_t executables = 0;
     std::size_t measured = 0;
-    for (const auto& agent : detectAgents(locations)) {
-        const auto usage = readUsage(agent);
+    for (const auto& agent : detectAgents(locations, stop)) {
+        if (stop.stop_requested()) break;
+        const auto usage = readUsage(agent, stop);
         executables += agent.executableFound;
         measured += !usage.metrics.empty();
         result.sections.push_back(present(agent, usage));
@@ -76,26 +78,44 @@ Report buildReport(const Locations& locations) {
     return result;
 }
 
+Refresh::Refresh() noexcept
+    : work_([](const StopToken& stop) { return buildReport(localLocations(), stop); }) {}
+
 bool Refresh::start() {
-    if (task_.valid()) {
+    if (result_.valid() && !finished()) {
         return false;
     }
+    std::packaged_task<Report(StopToken)> task(work_);
+    auto result = task.get_future();
     try {
-        task_ = std::async(std::launch::async, [] { return buildReport(localLocations()); });
-        return true;
+        worker_ = Worker(std::move(task));
     } catch (const std::system_error&) {
+        logFailure("start reading");
         return false;
     }
+    result_ = std::move(result);
+    return true;
+}
+
+void Refresh::stop() noexcept {
+    worker_ = {};
+    result_ = {};
+}
+
+bool Refresh::finished() const {
+    return result_.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
 }
 
 std::optional<Report> Refresh::poll() {
-    if (!task_.valid() || task_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+    if (!result_.valid() || !finished()) {
         return std::nullopt;
     }
+    // This is the boundary of the worker thread, so nothing may pass.
     try {
-        return task_.get();
+        return result_.get();
     } catch (...) {
-        return Report{"Unable to finish reading local data.", {}, {}};
+        logFailure("read local data");
+        return Report{"Unable to finish reading local data. Try refreshing.", {}, {}};
     }
 }
 

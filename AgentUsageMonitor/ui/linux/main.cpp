@@ -1,5 +1,7 @@
-#include "ui/report.h"
+#include "handles.h"
+#include "platform/error.h"
 #include "tray.h"
+#include "ui/report.h"
 
 #include <gtk/gtk.h>
 
@@ -70,7 +72,7 @@ struct View {
 
 class Monitor final : public TrayEvents {
 public:
-    void activate(GtkApplication* app) {
+    void activate(GtkApplication* app) noexcept {
         if (app_) {
             open();
             return;
@@ -78,16 +80,10 @@ public:
         app_ = app;
         create(full_, false);
         create(widget_, true);
-        tray_ = watchTray(*this);
+        contain("system tray", [this] { tray_ = watchTray(*this); }, [this] { trayChanged(false); });
     }
 
-    ~Monitor() override {
-        if (timer_) {
-            g_source_remove(timer_);
-        }
-    }
-
-    void trayChanged(bool available) override {
+    void trayChanged(bool available) noexcept override {
         hasTray_ = available;
         gtk_label_set_text(GTK_LABEL(status_), available
             ? "Closing this window keeps the app in the system tray."
@@ -97,18 +93,18 @@ public:
         }
     }
 
-    void showWidget() override {
+    void showWidget() noexcept override {
         gtk_window_present(widget_.window);
         refresh();
     }
 
-    void open() override {
+    void open() noexcept override {
         gtk_widget_set_visible(GTK_WIDGET(widget_.window), false);
         gtk_window_present(full_.window);
         refresh();
     }
 
-    void quit() override {
+    void quit() noexcept override {
         g_application_quit(G_APPLICATION(app_));
     }
 
@@ -117,40 +113,56 @@ private:
     View full_, widget_;
     GtkWidget* status_{};
     std::unique_ptr<Tray> tray_;
-    guint timer_{};
+    Source timer_;
     bool hasTray_{};
 
-    void refresh() {
+    // Uses only GTK, which does not throw, so it is safe after any failure.
+    void fail(const char* message) noexcept {
+        for (auto* view : {&full_, &widget_}) {
+            gtk_widget_set_visible(view->summary, true);
+            gtk_label_set_text(GTK_LABEL(view->summary), message);
+            gtk_widget_set_sensitive(view->refresh, true);
+        }
+    }
+
+    void refresh() noexcept {
         if (timer_) {
             return;
         }
-        if (!scan_.start()) {
-            for (auto* view : {&full_, &widget_}) {
-                gtk_widget_set_visible(view->summary, true);
-                gtk_label_set_text(GTK_LABEL(view->summary), "Unable to start reading local data.");
-            }
+        bool started = false;
+        contain("start refresh", [&] { started = scan_.start(); }, [] {});
+        if (!started) {
+            fail("Unable to start reading local data. Try refreshing.");
             return;
         }
         for (auto* view : {&full_, &widget_}) {
             gtk_widget_set_sensitive(view->refresh, false);
             gtk_label_set_text(GTK_LABEL(view->summary), "Reading local data…");
         }
-        timer_ = g_timeout_add(60, [](gpointer data) -> gboolean {
-            auto& self = *static_cast<Monitor*>(data);
-            auto result = self.scan_.poll();
-            if (!result) {
-                return G_SOURCE_CONTINUE;
-            }
-            self.full_.display(*result, false);
-            self.widget_.display(*result, true);
-            gtk_widget_set_sensitive(self.full_.refresh, true);
-            gtk_widget_set_sensitive(self.widget_.refresh, true);
-            self.timer_ = 0;
-            return G_SOURCE_REMOVE;
-        }, this);
+        timer_.reset(g_timeout_add(60, [](gpointer data) -> gboolean {
+            return static_cast<Monitor*>(data)->collect();
+        }, this));
     }
 
-    void create(View& view, bool compact) {
+    // Tells GLib whether to call again.
+    gboolean collect() noexcept {
+        bool finished = true;
+        contain("display report", [&] {
+            const auto report = scan_.poll();
+            finished = report.has_value();
+            if (!report) return;
+            full_.display(*report, false);
+            widget_.display(*report, true);
+            gtk_widget_set_sensitive(full_.refresh, true);
+            gtk_widget_set_sensitive(widget_.refresh, true);
+        }, [this] { fail("Unable to display usage. Try refreshing."); });
+        if (!finished) return G_SOURCE_CONTINUE;
+        // GLib removes the source itself after this result.
+        static_cast<void>(timer_.release());
+        return G_SOURCE_REMOVE;
+    }
+
+    void create(View& view, bool compact) noexcept {
         view.window = GTK_WINDOW(gtk_application_window_new(app_));
         gtk_window_set_title(view.window, compact ? "Usage" : "Agent Usage Monitor");
         gtk_window_set_default_size(view.window, compact ? 430 : 730, compact ? 510 : 680);
@@ -188,9 +200,9 @@ private:
         }
         auto* actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
         if (compact) {
-            auto* open = gtk_button_new_with_label("Open window");
-            g_signal_connect_swapped(open, "clicked", G_CALLBACK(+[](Monitor* m) { m->open(); }), this);
-            append(actions, open);
+            auto* button = gtk_button_new_with_label("Open window");
+            g_signal_connect_swapped(button, "clicked", G_CALLBACK(+[](Monitor* m) { m->open(); }), this);
+            append(actions, button);
         } else {
             status_ = label("Checking the system tray…");
             gtk_widget_set_hexpand(status_, true);
@@ -218,15 +230,16 @@ private:
 } // namespace
 
 int main(int argc, char** argv) {
-    auto* app = gtk_application_new("org.agentusagemonitor.desktop", static_cast<GApplicationFlags>(0));
-    int status;
-    {
+    int status = 1;
+    contain("start", [&] {
+        // The monitor is destroyed first because its windows belong to the application.
+        const Object<GtkApplication> app(
+            gtk_application_new("org.agentusagemonitor.desktop", static_cast<GApplicationFlags>(0)));
         Monitor monitor;
-        g_signal_connect(app, "activate", G_CALLBACK(+[](GtkApplication* app, gpointer data) {
-            static_cast<Monitor*>(data)->activate(app);
+        g_signal_connect(app.get(), "activate", G_CALLBACK(+[](GtkApplication* self, gpointer data) {
+            static_cast<Monitor*>(data)->activate(self);
         }), &monitor);
-        status = g_application_run(G_APPLICATION(app), argc, argv);
-    }
-    g_object_unref(app);
+        status = g_application_run(G_APPLICATION(app.get()), argc, argv);
+    }, [] {});
     return status;
 }

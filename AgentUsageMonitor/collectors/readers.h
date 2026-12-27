@@ -5,14 +5,16 @@
 namespace aum {
 
 // Readers treat the file as hostile and report every failure as a Status. They throw only
-// std::bad_alloc. Calls are independent and thread-safe. Each may block on local storage.
-Usage readUsage(const Agent& agent);
+// std::bad_alloc and then leave nothing open. Calls are independent and thread-safe. Each
+// may block on local storage. A stop request ends a read early with an inaccessible source.
+// A read that was about to finish may still return its complete result.
+[[nodiscard]] Usage readUsage(const Agent& agent, const StopToken& stop = {});
 
 // O(rows) in one read transaction, limited to 3 seconds.
-Usage readCodex(const std::filesystem::path& file);
-Usage readOpenCode(const std::filesystem::path& file);
+[[nodiscard]] Usage readCodex(const std::filesystem::path& file, const StopToken& stop = {});
+[[nodiscard]] Usage readOpenCode(const std::filesystem::path& file, const StopToken& stop = {});
 
-// Limited to 4 MiB, 32 levels and 100,000 parser events.
-Usage readClaude(const std::filesystem::path& file);
+// O(n log n) in the file size. Limited to 4 MiB, 32 levels and 100,000 parser events.
+[[nodiscard]] Usage readClaude(const std::filesystem::path& file, const StopToken& stop = {});
 
 } // namespace aum

@@ -1,13 +1,18 @@
 #import <AppKit/AppKit.h>
 
+#include "platform/error.h"
 #include "ui/report.h"
 
 #include <algorithm>
 #include <array>
+#include <utility>
+#include <vector>
 
 namespace {
 NSString* stringFrom(const std::string& text) {
-    return [NSString stringWithUTF8String:text.c_str()];
+    // AppKit raises an exception for a nil string, which invalid UTF-8 would produce.
+    NSString* value = [NSString stringWithUTF8String:text.c_str()];
+    return value ? value : @"";
 }
 
 struct Line {
@@ -105,18 +110,20 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 }
 
 - (void)displayReport:(const aum::Report&)report {
-    _lines.clear();
+    // Built aside, so that a failure leaves the rows that the table already counted.
+    std::vector<Line> lines;
     for (const auto& section : report.sections) {
-        _lines.push_back({true, {section.heading(self.compact), "", ""}});
+        lines.push_back({true, {section.heading(self.compact), "", ""}});
         const bool primaryOnly = self.compact && std::any_of(section.rows.begin(), section.rows.end(),
             [](const auto& row) { return row.primary; });
         for (const auto& row : section.rows) {
             if (primaryOnly && !row.primary) continue;
-            _lines.push_back({false, {row.metric, row.amount, row.unit}});
+            lines.push_back({false, {row.metric, row.amount, row.unit}});
         }
     }
-    self.summary.stringValue = stringFrom(report.summary);
+    _lines = std::move(lines);
     [self.table reloadData];
+    self.summary.stringValue = stringFrom(report.summary);
     self.refreshButton.enabled = YES;
 }
 
@@ -125,11 +132,14 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 }
 
 - (BOOL)tableView:(NSTableView*)table isGroupRow:(NSInteger)row {
-    return _lines.at(row).heading;
+    // AppKit calls these methods, so they must not throw for an unexpected row.
+    // A negative one becomes a large unsigned value.
+    return static_cast<NSUInteger>(row) < _lines.size() && _lines[row].heading;
 }
 
 - (NSView*)tableView:(NSTableView*)table viewForTableColumn:(NSTableColumn*)column row:(NSInteger)row {
-    const auto& line = _lines.at(row);
+    if (static_cast<NSUInteger>(row) >= _lines.size()) return nil;
+    const auto& line = _lines[row];
     const NSUInteger index = line.heading || !column ? 0 : [table.tableColumns indexOfObject:column];
     if (index >= line.columns.size()) return nil;
     NSTextField* field = [NSTextField labelWithString:stringFrom(line.columns[index])];
@@ -257,8 +267,10 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 
 - (void)refresh:(id)sender {
     if (_timer) return;
-    if (!_scan.start()) {
-        _full.summary.stringValue = _compact.summary.stringValue = @"Unable to start reading local data.";
+    bool started = false;
+    aum::contain("start refresh", [&] { started = _scan.start(); }, [] {});
+    if (!started) {
+        [self fail:@"Unable to start reading local data. Try refreshing."];
         return;
     }
     _full.refreshButton.enabled = _compact.refreshButton.enabled = NO;
@@ -268,12 +280,24 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 }
 
 - (void)poll:(NSTimer*)timer {
-    if (auto result = _scan.poll()) {
+    // The run loop must not see an exception.
+    aum::contain("display report", [&] {
+        if (const auto result = _scan.poll()) {
+            [timer invalidate];
+            _timer = nil;
+            [_full displayReport:*result];
+            [_compact displayReport:*result];
+        }
+    }, [&] {
         [timer invalidate];
         _timer = nil;
-        [_full displayReport:*result];
-        [_compact displayReport:*result];
-    }
+        [self fail:@"Unable to display usage. Try refreshing."];
+    });
+}
+
+- (void)fail:(NSString*)message {
+    _full.summary.stringValue = _compact.summary.stringValue = message;
+    _full.refreshButton.enabled = _compact.refreshButton.enabled = YES;
 }
 
 - (void)limits:(id)sender {
@@ -285,6 +309,8 @@ NSMenuItem* command(NSString* title, NSString* shortcut, id target, SEL action) 
 
 - (void)applicationWillTerminate:(NSNotification*)notification {
     [_timer invalidate];
+    // AppKit ends the process without returning to main.
+    _scan.stop();
     if (_item) [NSStatusBar.systemStatusBar removeStatusItem:_item];
 }
 @end

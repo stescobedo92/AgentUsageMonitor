@@ -1,4 +1,6 @@
 #include "winui.h"
+#include "platform/error.h"
+#include "platform/resource.h"
 #include "tray.h"
 #include "ui/report.h"
 #include "resource.h"
@@ -11,6 +13,8 @@
 #include <commctrl.h>
 #include <MddBootstrap.h>
 #include <microsoft.ui.xaml.window.h>
+// This macro would replace the animation method with the same name.
+#undef GetCurrentTime
 
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -37,6 +41,17 @@ using namespace aum;
 
 using namespace std::chrono_literals;
 
+// C++/WinRT failures do not derive from std::exception and hold a COM object. Convert them,
+// so that one boundary handles every failure and nothing outlives the COM apartment.
+template<typename Work>
+void translated(const Work& work) {
+    try {
+        work();
+    } catch (const hresult_error& failure) {
+        throw std::system_error(static_cast<int32_t>(failure.code()), hresultCategory());
+    }
+}
+
 HWND handle(const Window& window) {
     HWND hwnd{};
     check_hresult(window.as<IWindowNative>()->get_WindowHandle(&hwnd));
@@ -51,7 +66,7 @@ T load(int id) {
     const auto resource = FindResourceW(module, MAKEINTRESOURCEW(id), RT_RCDATA);
     const auto bytes = static_cast<const char*>(LockResource(LoadResource(module, resource)));
     if (!bytes) {
-        throw hresult_error(E_FAIL);
+        throw Error("An interface resource is missing");
     }
     auto markup = to_hstring(std::string_view(bytes, SizeofResource(module, resource)));
     return Markup::XamlReader::Load(markup).as<T>();
@@ -61,7 +76,7 @@ template<typename T>
 T child(const FrameworkElement& parent, const wchar_t* name) {
     auto value = parent.FindName(name).try_as<T>();
     if (!value) {
-        throw hresult_error(E_UNEXPECTED);
+        throw Error("An interface element is missing");
     }
     return value;
 }
@@ -87,7 +102,7 @@ struct View {
         cards = child<StackPanel>(root, L"Cards");
         refresh = child<Button>(root, L"Refresh");
         auto appWindow = window.AppWindow();
-        const auto dpi = GetDpiForWindow(handle(window));
+        const auto hwnd = handle(window);
         auto presenter = appWindow.Presenter().as<OverlappedPresenter>();
         if (AppWindowTitleBar::IsCustomizationSupported()) {
             appWindow.TitleBar().PreferredTheme(TitleBarTheme::UseDefaultAppMode);
@@ -100,8 +115,8 @@ struct View {
             presenter.IsAlwaysOnTop(true);
             appWindow.IsShownInSwitchers(false);
         }
-        const auto width = MulDiv(panel ? 430 : 880, dpi, 96);
-        const auto height = MulDiv(panel ? 340 : 810, dpi, 96);
+        const auto width = scaled(panel ? 430 : 880, hwnd);
+        const auto height = scaled(panel ? 340 : 810, hwnd);
         RECT work{};
         SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
         appWindow.Resize({std::min<int>(width, work.right - work.left),
@@ -230,6 +245,16 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
     Microsoft::UI::Dispatching::DispatcherQueueTimer timer{nullptr};
     Microsoft::UI::Dispatching::DispatcherQueueTimer dismissPanel{nullptr};
 
+    // Every event handler runs through here. A failure shows a message instead of ending the app.
+    template<typename Work, typename Recover>
+    void react(const char* where, const Work& work, const Recover& recover) noexcept {
+        contain(where, [&] { translated(work); }, [&] { translated(recover); });
+    }
+    template<typename Work>
+    void react(const char* where, const Work& work) noexcept {
+        react(where, work, [this] { reportError(); });
+    }
+
     void reportError() {
         for (auto* view : {&full, &panel}) {
             view->refresh.IsEnabled(true);
@@ -245,11 +270,12 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
             reportError();
             return;
         }
+        // First, so that a later failure cannot leave a finished report uncollected.
+        timer.Start();
         for (auto* view : {&full, &panel}) {
             view->refresh.IsEnabled(false);
             view->summary.Text(L"Reading local data…");
         }
-        timer.Start();
     }
 
     void open() {
@@ -284,6 +310,8 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         dismissPanel.Stop();
         tray.detach();
         RemoveWindowSubclass(handle(full.window), messages, 1);
+        // The framework does not promise to destroy this object before the process ends.
+        scan.stop();
         Exit();
     }
 
@@ -299,85 +327,91 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
 
     static LRESULT CALLBACK messages(HWND window, UINT message, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR user) noexcept {
         auto& self = *reinterpret_cast<App*>(user);
-        try {
-            if (message == Tray::notification) {
+        if (message == Tray::notification) {
+            self.react("notification icon", [&] {
                 switch (self.tray.handle(w, l)) {
                 case Action::widget: self.showPanel(); break;
                 case Action::open: self.open(); break;
                 case Action::quit: self.quit(); break;
                 case Action::none: break;
                 }
-                return 0;
-            }
-            if (message == self.tray.recreated && self.tray.recreated) {
-                self.attach();
-                return 0;
-            }
-            if (message == WM_GETMINMAXINFO) {
-                const auto result = DefSubclassProc(window, message, w, l);
-                const auto dpi = GetDpiForWindow(window);
-                reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {MulDiv(660, dpi, 96), MulDiv(440, dpi, 96)};
-                return result;
-            }
-        } catch (const hresult_error&) {
-            self.reportError();
+            });
+            return 0;
         }
-        return DefSubclassProc(window, message, w, l);
+        if (message == self.tray.recreated && self.tray.recreated) {
+            self.react("notification area", [&] { self.attach(); });
+            return 0;
+        }
+        const auto result = DefSubclassProc(window, message, w, l);
+        if (message == WM_GETMINMAXINFO) {
+            reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {scaled(660, window), scaled(440, window)};
+        }
+        return result;
     }
 
     void OnLaunched(LaunchActivatedEventArgs const&) {
-        try {
-            launch();
+        contain("launch", [this] {
+            translated([this] { launch(); });
             initialized = true;
-        } catch (const hresult_error&) {
+        }, [this] {
             tray.detach();
             Exit();
-        }
+        });
     }
 
     void launch() {
         Resources().MergedDictionaries().Append(XamlControlsResources{});
         full.create(false);
         panel.create(true);
-        panel.cards.SizeChanged([this](auto&&, auto&&) { fitPanel(); });
+        panel.cards.SizeChanged([this](auto&&, auto&&) { react("panel size", [this] { fitPanel(); }); });
         timer = full.window.DispatcherQueue().CreateTimer();
         timer.Interval(60ms);
         timer.Tick([this](auto&&, auto&&) {
-            if (auto snapshot = scan.poll()) {
-                timer.Stop();
-                try {
+            react("display report", [this] {
+                if (auto snapshot = scan.poll()) {
+                    timer.Stop();
                     full.render(*snapshot);
                     panel.render(*snapshot);
-                } catch (const hresult_error&) {
-                    reportError();
                 }
-            }
+            }, [this] {
+                // A running timer would block every later refresh.
+                timer.Stop();
+                reportError();
+            });
         });
         for (auto* view : {&full, &panel}) {
-            view->refresh.Click([this](auto&&, auto&&) { update(); });
-            child<Button>(view->root, L"Exit").Click([this](auto&&, auto&&) { quit(); });
+            view->refresh.Click([this](auto&&, auto&&) { react("refresh", [this] { update(); }); });
+            child<Button>(view->root, L"Exit").Click([this](auto&&, auto&&) { react("exit", [this] { quit(); }); });
         }
-        child<Button>(panel.root, L"Open").Click([this](auto&&, auto&&) { open(); });
-        child<Button>(panel.root, L"Close").Click([this](auto&&, auto&&) { panel.window.AppWindow().Hide(); });
+        child<Button>(panel.root, L"Open").Click([this](auto&&, auto&&) { react("open", [this] { open(); }); });
+        child<Button>(panel.root, L"Close").Click([this](auto&&, auto&&) {
+            react("close panel", [this] { panel.window.AppWindow().Hide(); });
+        });
         child<Button>(full.root, L"Limits").Click([this](auto&&, auto&&) {
-            ContentDialog dialog;
-            dialog.XamlRoot(full.root.XamlRoot());
-            dialog.Title(box_value(L"Sources and limits"));
-            dialog.Content(box_value(to_hstring(limits)));
-            dialog.CloseButtonText(L"OK");
-            dialog.ShowAsync();
+            react("limits", [this] {
+                ContentDialog dialog;
+                dialog.XamlRoot(full.root.XamlRoot());
+                dialog.Title(box_value(L"Sources and limits"));
+                dialog.Content(box_value(to_hstring(limits)));
+                dialog.CloseButtonText(L"OK");
+                dialog.ShowAsync();
+            });
         });
         full.window.AppWindow().Closing([this](auto&& sender, auto&& event) {
-            event.Cancel(true);
-            if (tray.available()) {
-                sender.Hide();
-            } else {
-                quit();
-            }
+            react("close window", [&] {
+                event.Cancel(true);
+                if (tray.available()) {
+                    sender.Hide();
+                } else {
+                    quit();
+                }
+            });
         });
-        panel.window.AppWindow().Closing([](auto&& sender, auto&& event) {
-            event.Cancel(true);
-            sender.Hide();
+        panel.window.AppWindow().Closing([this](auto&& sender, auto&& event) {
+            react("close panel", [&] {
+                event.Cancel(true);
+                sender.Hide();
+            });
         });
         // A keyboard or accessibility focus transfer can briefly deactivate
         // the top-level window while focus moves to its XAML content.
@@ -385,17 +419,21 @@ struct App : ApplicationT<App, Markup::IXamlMetadataProvider> {
         dismissPanel.Interval(120ms);
         dismissPanel.IsRepeating(false);
         dismissPanel.Tick([this](auto&&, auto&&) {
-            const auto hwnd = handle(panel.window);
-            if (IsWindowVisible(hwnd) && GetAncestor(GetForegroundWindow(), GA_ROOT) != hwnd) {
-                panel.window.AppWindow().Hide();
-            }
+            react("dismiss panel", [this] {
+                const auto hwnd = handle(panel.window);
+                if (IsWindowVisible(hwnd) && GetAncestor(GetForegroundWindow(), GA_ROOT) != hwnd) {
+                    panel.window.AppWindow().Hide();
+                }
+            });
         });
         panel.window.Activated([this](auto&&, WindowActivatedEventArgs const& event) {
-            if (event.WindowActivationState() == WindowActivationState::Deactivated) {
-                dismissPanel.Start();
-            } else {
-                dismissPanel.Stop();
-            }
+            react("activate panel", [&] {
+                if (event.WindowActivationState() == WindowActivationState::Deactivated) {
+                    dismissPanel.Start();
+                } else {
+                    dismissPanel.Stop();
+                }
+            });
         });
         if (SetWindowSubclass(handle(full.window), messages, 1, reinterpret_cast<DWORD_PTR>(this))) {
             attach();
@@ -416,18 +454,14 @@ bool runWinUI() {
     if (FAILED(MddBootstrapInitialize(0x00020000, nullptr, minimum))) {
         return false;
     }
+    const ScopeExit shutdown([] { MddBootstrapShutdown(); });
     bool initialized = false;
-    try {
-        init_apartment(apartment_type::single_threaded);
-        try {
+    contain("WinUI", [&] {
+        translated([] { init_apartment(apartment_type::single_threaded); });
+        const ScopeExit leave([] { uninit_apartment(); });
+        translated([&] {
             Application::Start([&initialized](auto&&) { make<App>(initialized); });
-        } catch (const hresult_error&) {
-            initialized = false;
-        }
-        uninit_apartment();
-    } catch (const hresult_error&) {
-        initialized = false;
-    }
-    MddBootstrapShutdown();
+        });
+    }, [&] { initialized = false; });
     return initialized;
 }

@@ -150,10 +150,11 @@ private:
 };
 } // namespace
 
-Usage readClaude(const std::filesystem::path& file) {
+Usage readClaude(const std::filesystem::path& file, const StopToken& stop) {
     if (const auto status = sourceStatus(file); status != Status::ready) return Usage{status};
     const auto contents = readCacheFile(file);
     if (!contents) return Usage{contents.error()};
+    if (stop.stop_requested()) return Usage{Status::inaccessible};
     // The parser would treat a zero byte as the end of the input.
     if (contents->contains('\0')) return Usage{Status::incompatible};
     CacheTotals totals;

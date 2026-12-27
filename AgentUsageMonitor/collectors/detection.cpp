@@ -55,9 +55,10 @@ bool executable(const fs::path& file) {
 #endif
 }
 
-bool installed(const Locations& locations, std::string_view command) {
-    return std::ranges::any_of(locations.searchPath, [command](const fs::path& directory) {
-        if (!directory.is_absolute()) return false;
+bool installed(const Locations& locations, std::string_view command, const StopToken& stop) {
+    return std::ranges::any_of(locations.searchPath, [&](const fs::path& directory) {
+        // A directory on a network drive can take seconds.
+        if (stop.stop_requested() || !directory.is_absolute()) return false;
         const auto file = directory / command;
 #ifdef _WIN32
         return std::ranges::any_of(std::array{L".exe", L".cmd", L".bat", L".ps1"},
@@ -119,10 +120,10 @@ Locations localLocations() {
     return result;
 }
 
-std::vector<Agent> detectAgents(const Locations& locations) {
+std::vector<Agent> detectAgents(const Locations& locations, const StopToken& stop) {
     std::vector<Agent> agents;
     const auto add = [&](AgentId id, std::string_view source = {}, const fs::path& file = {}, Reader reader = nullptr) {
-        const bool found = installed(locations, agentInfo(id).command);
+        const bool found = installed(locations, agentInfo(id).command, stop);
         if (found || sourceStatus(file) == Status::ready) {
             agents.push_back({id, found, source, file, reader});
         }
@@ -136,14 +137,14 @@ std::vector<Agent> detectAgents(const Locations& locations) {
     return agents;
 }
 
-Usage readUsage(const Agent& agent) {
+Usage readUsage(const Agent& agent, const StopToken& stop) {
     if (!agent.reader) {
         return Usage{Status::unsupported};
     }
     if (agent.file.empty()) {
         return Usage{Status::missing};
     }
-    return agent.reader(agent.file);
+    return agent.reader(agent.file, stop);
 }
 
 } // namespace aum

@@ -1,4 +1,5 @@
 #include "list.h"
+#include "platform/error.h"
 #include "resource.h"
 #include "tray.h"
 #ifdef AUM_WINUI
@@ -14,19 +15,13 @@ constexpr UINT rescale = WM_APP + 2;
 
 class Monitor {
 public:
-    ~Monitor() {
-        if (titleFont_) {
-            DeleteObject(titleFont_);
-        }
-    }
-
     int run(HINSTANCE instance) {
         if (!CreateDialogParamW(instance, MAKEINTRESOURCEW(IDD_MONITOR), nullptr, procedure,
                                 reinterpret_cast<LPARAM>(this))) {
             return 1;
         }
         MSG message{};
-        int status;
+        int status = 0;
         while ((status = GetMessageW(&message, nullptr, 0, 0)) > 0) {
             if ((widget_ && IsDialogMessageW(widget_, &message)) || IsDialogMessageW(window_, &message)) {
                 continue;
@@ -37,7 +32,7 @@ public:
         return status < 0 || failed_ ? 1 : 0;
     }
 
-    static INT_PTR CALLBACK procedure(HWND window, UINT message, WPARAM w, LPARAM l) {
+    static INT_PTR CALLBACK procedure(HWND window, UINT message, WPARAM w, LPARAM l) noexcept {
         auto* self = reinterpret_cast<Monitor*>(GetWindowLongPtrW(window, DWLP_USER));
         if (message == WM_INITDIALOG) {
             self = reinterpret_cast<Monitor*>(l);
@@ -47,13 +42,12 @@ public:
         if (!self) {
             return FALSE;
         }
-        try {
-            return self->handle(message, w, l);
-        } catch (...) {
+        INT_PTR result = TRUE;
+        contain("window message", [&] { result = self->handle(message, w, l); }, [&] {
             self->failed_ = true;
             DestroyWindow(window);
-            return TRUE;
-        }
+        });
+        return result;
     }
 
 private:
@@ -61,7 +55,7 @@ private:
     HWND list_{};
     HWND widget_{};
     bool failed_ = false;
-    HFONT titleFont_{};
+    Font titleFont_;
     Tray tray_;
     Refresh refresh_;
 
@@ -95,19 +89,19 @@ private:
         }
         font.lfHeight = MulDiv(font.lfHeight, 16, 9);
         font.lfWeight = FW_SEMIBOLD;
-        if (auto next = CreateFontIndirectW(&font)) {
-            SendDlgItemMessageW(window_, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+        if (Font next(CreateFontIndirectW(&font)); next) {
+            const auto handle = reinterpret_cast<WPARAM>(next.get());
+            SendDlgItemMessageW(window_, IDC_TITLE, WM_SETFONT, handle, TRUE);
             if (widget_) {
-                SendDlgItemMessageW(widget_, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(next), TRUE);
+                SendDlgItemMessageW(widget_, IDC_TITLE, WM_SETFONT, handle, TRUE);
             }
-            if (titleFont_) {
-                DeleteObject(titleFont_);
-            }
-            titleFont_ = next;
+            // Release the old font only after both windows use the new one.
+            titleFont_ = std::move(next);
         }
     }
 
-    static INT_PTR CALLBACK widgetProcedure(HWND widget, UINT message, WPARAM w, LPARAM l) {
+    // Calls only C functions, so nothing here throws.
+    static INT_PTR CALLBACK widgetProcedure(HWND widget, UINT message, WPARAM w, LPARAM l) noexcept {
         if (message == WM_INITDIALOG) {
             SetWindowLongPtrW(widget, DWLP_USER, l);
             setupList(GetDlgItem(widget, IDC_REPORT));
@@ -206,7 +200,7 @@ private:
             widget_ = CreateDialogParamW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDD_WIDGET),
                                          window_, widgetProcedure, reinterpret_cast<LPARAM>(window_));
             if (widget_) {
-                SendDlgItemMessageW(widget_, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(titleFont_), TRUE);
+                SendDlgItemMessageW(widget_, IDC_TITLE, WM_SETFONT, reinterpret_cast<WPARAM>(titleFont_.get()), TRUE);
             }
             if (!tray_.available()) {
                 PostMessageW(window_, WM_COMMAND, IDC_OPEN, 0);
@@ -269,6 +263,7 @@ private:
                 return TRUE;
             case IDC_EXIT: DestroyWindow(window_); return TRUE;
             case IDCANCEL: SendMessageW(window_, WM_CLOSE, 0, 0); return TRUE;
+            default: break;
             }
             break;
         case WM_CLOSE:
@@ -283,13 +278,13 @@ private:
             tray_.detach();
             PostQuitMessage(0);
             break;
+        default: break;
         }
         return FALSE;
     }
 };
-} // namespace
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+int runApp(HINSTANCE instance) {
     if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)) {
         MessageBoxW(nullptr, L"Unable to restrict DLL search paths.", L"Agent Usage Monitor", MB_ICONERROR);
         return 1;
@@ -306,4 +301,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         return 1;
     }
     return 0;
+}
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    int status = 1;
+    contain("start", [&] { status = runApp(instance); }, [] {});
+    return status;
 }

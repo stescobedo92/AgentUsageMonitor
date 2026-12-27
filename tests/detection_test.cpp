@@ -1,5 +1,6 @@
 #include "fixture.h"
 #include "platform/local_file.h"
+#include "ui/report.h"
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -97,12 +98,28 @@ TEST_F(Detection, RejectsRelativeAmbiguousAndRedirectedSources) {
 #ifdef _WIN32
     EXPECT_FALSE(usablePath(directory / "file:other"));
     EXPECT_FALSE(usablePath(LR"(\\server\share\file)"));
+    // Names that cannot exist are missing, not unsafe.
+    EXPECT_EQ(sourceStatus(directory / "a|b"), Status::missing);
+    EXPECT_EQ(sourceStatus(directory / "a?" / "file"), Status::missing);
 #else
     const auto pipe = directory / "pipe";
     ASSERT_EQ(::mkfifo(pipe.c_str(), 0600), 0);
     EXPECT_FALSE(readCacheFile(pipe));
 #endif
 }
+
+#ifdef _WIN32
+TEST_F(Detection, InvalidUnicodeInOnePathDoesNotHideOtherAgents) {
+    const auto odd = directory / std::wstring(1, wchar_t{0xD800});
+    fs::create_directory(odd);
+    write(odd / "state_5.sqlite", "not a database");
+    write(directory / "stats-cache.json", R"({"modelUsage":{"m":{"inputTokens":1,"outputTokens":1}}})");
+    EXPECT_EQ(readCodex(odd / "state_5.sqlite").status, Status::inaccessible);
+    const auto report = buildReport({{}, odd, directory, {}});
+    ASSERT_EQ(report.sections.size(), 2u);
+    EXPECT_EQ(report.sections[1].rows.size(), 2u);
+}
+#endif
 
 TEST_F(Detection, DoesNotReadThroughLinkedSourceDirectories) {
     const auto data = directory / "data";

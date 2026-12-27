@@ -3,7 +3,9 @@ find_package(Threads REQUIRED)
 
 add_library(aum_core STATIC
     core/usage.cpp
+    platform/error.cpp
     platform/local_file.cpp
+    platform/sqlite.cpp
     collectors/detection.cpp
     collectors/claude.cpp
     collectors/sqlite_usage.cpp

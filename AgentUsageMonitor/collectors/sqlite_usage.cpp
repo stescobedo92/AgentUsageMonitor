@@ -1,33 +1,27 @@
 #include "collectors/readers.h"
 #include "platform/local_file.h"
-
-#include <sqlite3.h>
+#include "platform/sqlite.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <limits>
-#include <memory>
 #include <span>
 
 namespace aum {
 namespace {
-
-using Database = std::unique_ptr<sqlite3, decltype(&sqlite3_close)>;
-using Statement = std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>;
 using Clock = std::chrono::steady_clock;
+using Failure = std::unexpected<std::error_code>;
 
 struct Column {
     std::string_view name;
     Metric metric;
 };
-constexpr Column codex[] = {{"tokens_used", Metric::total}};
-constexpr Column openCode[] = {
-    {"tokens_input", Metric::input},
-    {"tokens_output", Metric::output},
-    {"tokens_reasoning", Metric::reasoning},
-    {"tokens_cache_read", Metric::cacheRead},
-    {"tokens_cache_write", Metric::cacheWrite},
+constexpr std::array codex{Column{"tokens_used", Metric::total}};
+constexpr std::array openCode{
+    Column{"tokens_input", Metric::input},          Column{"tokens_output", Metric::output},
+    Column{"tokens_reasoning", Metric::reasoning},  Column{"tokens_cache_read", Metric::cacheRead},
+    Column{"tokens_cache_write", Metric::cacheWrite},
 };
 
 struct Query {
@@ -35,8 +29,13 @@ struct Query {
     std::span<const Column> columns;
 };
 
-Status failure(int code) {
-    switch (code & 0xff) {
+struct Deadline {
+    Clock::time_point at;
+    StopToken stop;
+};
+
+Status statusOf(const std::error_code& error) {
+    switch (error.default_error_condition().value()) {
     case SQLITE_ERROR:
     case SQLITE_AUTH:
     case SQLITE_CORRUPT:
@@ -48,34 +47,41 @@ Status failure(int code) {
     }
 }
 
-Statement prepare(sqlite3* db, const char* sql) {
-    sqlite3_stmt* raw = nullptr;
-    sqlite3_prepare_v3(db, sql, -1, SQLITE_PREPARE_NO_VTAB, &raw, nullptr);
-    return {raw, sqlite3_finalize};
+// Empty for NULL. The text is valid until the statement moves on.
+std::string_view text(const sqlite::Statement& statement, int column) {
+    const auto* value = reinterpret_cast<const char*>(sqlite3_column_text(statement.get(), column));
+    return value ? std::string_view(value) : std::string_view{};
 }
 
 // Reject views, virtual tables and generated token columns. A counter must be a
 // stored value, never a computation supplied by a third-party database.
-bool validTable(sqlite3* db, const Query& query) {
+std::expected<void, std::error_code> checkTable(sqlite3* db, const Query& query) {
     // Direct PRAGMAs cannot be shadowed by objects named pragma_table_list
     // or pragma_table_xinfo in the database. Only fixed table names reach here.
+    const Failure mismatch(sqlite::error(SQLITE_MISMATCH));
     const std::string argument = "('" + std::string(query.table) + "')";
-    auto tables = prepare(db, ("PRAGMA main.table_list" + argument).c_str());
-    if (!tables || sqlite3_step(tables.get()) != SQLITE_ROW) return false;
-    const auto* type = reinterpret_cast<const char*>(sqlite3_column_text(tables.get(), 2));
-    if (!type || std::string_view(type) != "table" || sqlite3_step(tables.get()) != SQLITE_DONE) {
-        return false;
-    }
-    auto info = prepare(db, ("PRAGMA main.table_xinfo" + argument).c_str());
-    if (!info || sqlite3_column_count(info.get()) < 7) return false;
+    const auto tables = sqlite::prepare(db, ("PRAGMA main.table_list" + argument).c_str());
+    if (!tables) return Failure(tables.error());
+    const auto table = sqlite::step(*tables);
+    if (!table) return Failure(table.error());
+    if (!*table || text(*tables, 2) != "table") return mismatch;
+    const auto second = sqlite::step(*tables);
+    if (!second) return Failure(second.error());
+    if (*second) return mismatch;
+
+    const auto info = sqlite::prepare(db, ("PRAGMA main.table_xinfo" + argument).c_str());
+    if (!info) return Failure(info.error());
+    if (sqlite3_column_count(info->get()) < 7) return mismatch;
     std::ptrdiff_t matches = 0;
-    int rc;
-    while ((rc = sqlite3_step(info.get())) == SQLITE_ROW) {
-        if (sqlite3_column_int(info.get(), 6) != 0) continue;
-        const auto* name = reinterpret_cast<const char*>(sqlite3_column_text(info.get(), 1));
-        if (name) matches += std::ranges::count(query.columns, std::string_view(name), &Column::name);
+    while (true) {
+        const auto row = sqlite::step(*info);
+        if (!row) return Failure(row.error());
+        if (!*row) break;
+        if (sqlite3_column_int(info->get(), 6) != 0) continue;
+        matches += std::ranges::count(query.columns, text(*info, 1), &Column::name);
     }
-    return rc == SQLITE_DONE && matches == std::ssize(query.columns);
+    if (matches != std::ssize(query.columns)) return mismatch;
+    return {};
 }
 
 int allowCounters(void* context, int operation, const char* table, const char* column,
@@ -93,9 +99,7 @@ int allowCounters(void* context, int operation, const char* table, const char* c
 }
 
 Usage sumCounters(sqlite3* db, Query& query) {
-    if (!validTable(db, query)) {
-        return Usage{failure(sqlite3_errcode(db) == SQLITE_OK ? SQLITE_ERROR : sqlite3_errcode(db))};
-    }
+    if (const auto valid = checkTable(db, query); !valid) return Usage{statusOf(valid.error())};
     if (sqlite3_set_authorizer(db, allowCounters, &query) != SQLITE_OK) {
         return Usage{Status::inaccessible};
     }
@@ -110,19 +114,19 @@ Usage sumCounters(sqlite3* db, Query& query) {
     sql += " FROM main.";
     sql += query.table;
     sql += " NOT INDEXED";
-    auto statement = prepare(db, sql.c_str());
-    if (!statement) {
-        return Usage{failure(sqlite3_errcode(db))};
-    }
+    const auto statement = sqlite::prepare(db, sql.c_str());
+    if (!statement) return Usage{statusOf(statement.error())};
 
     Usage result{Status::ready};
     std::vector<std::uint64_t> totals(query.columns.size());
-    int rc;
-    while ((rc = sqlite3_step(statement.get())) == SQLITE_ROW) {
+    while (true) {
+        const auto row = sqlite::step(*statement);
+        if (!row) return Usage{statusOf(row.error())};
+        if (!*row) break;
         bool measured = false;
         for (auto i = 0uz; i < totals.size(); ++i) {
             const int index = static_cast<int>(i);
-            const int type = sqlite3_column_type(statement.get(), index);
+            const int type = sqlite3_column_type(statement->get(), index);
             if (type == SQLITE_NULL) {
                 result.status = Status::partial;
                 continue;
@@ -130,7 +134,7 @@ Usage sumCounters(sqlite3* db, Query& query) {
             if (type != SQLITE_INTEGER) {
                 return Usage{Status::incompatible};
             }
-            const auto value = sqlite3_column_int64(statement.get(), index);
+            const auto value = sqlite3_column_int64(statement->get(), index);
             if (value < 0 || static_cast<std::uint64_t>(value) > std::numeric_limits<std::uint64_t>::max() - totals[i]) {
                 return Usage{Status::incompatible};
             }
@@ -140,9 +144,6 @@ Usage sumCounters(sqlite3* db, Query& query) {
         if (!measured) {
             result.status = Status::partial;
         }
-    }
-    if (rc != SQLITE_DONE) {
-        return Usage{failure(rc)};
     }
     // Both schemas use zero as a default, even when no usage was collected.
     for (auto i = 0uz; i < totals.size(); ++i) {
@@ -156,67 +157,50 @@ Usage sumCounters(sqlite3* db, Query& query) {
     return result;
 }
 
-Usage readDatabase(const std::filesystem::path& file, Query query) {
+Usage readDatabase(const std::filesystem::path& file, Query query, const StopToken& stop) {
     if (const auto status = sourceStatus(file); status != Status::ready) return Usage{status};
     for (const char* suffix : {"-wal", "-shm", "-journal"}) {
         auto sidecar = file;
         sidecar += suffix;
         if (sourceStatus(sidecar) == Status::inaccessible) return Usage{Status::inaccessible};
     }
-    const auto path = file.u8string();
-    sqlite3* raw = nullptr;
-    const int rc = sqlite3_open_v2(reinterpret_cast<const char*>(path.c_str()), &raw,
-        SQLITE_OPEN_READONLY | SQLITE_OPEN_NOFOLLOW | SQLITE_OPEN_PRIVATECACHE, nullptr);
-    Database db(raw, sqlite3_close);
-    if (rc != SQLITE_OK || sqlite3_db_readonly(db.get(), "main") != 1 ||
-        sqlite3_db_config(db.get(), SQLITE_DBCONFIG_DEFENSIVE, 1, nullptr) != SQLITE_OK ||
-        sqlite3_db_config(db.get(), SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, nullptr) != SQLITE_OK ||
-        sqlite3_db_config(db.get(), SQLITE_DBCONFIG_ENABLE_VIEW, 0, nullptr) != SQLITE_OK ||
-        sqlite3_db_config(db.get(), SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0, nullptr) != SQLITE_OK) {
-        return Usage{Status::inaccessible};
-    }
-    sqlite3_limit(db.get(), SQLITE_LIMIT_LENGTH, 8 * 1024 * 1024);
-    sqlite3_limit(db.get(), SQLITE_LIMIT_SQL_LENGTH, 128 * 1024);
-    sqlite3_limit(db.get(), SQLITE_LIMIT_COLUMN, 256);
-    sqlite3_limit(db.get(), SQLITE_LIMIT_EXPR_DEPTH, 64);
-    sqlite3_limit(db.get(), SQLITE_LIMIT_ATTACHED, 0);
-    sqlite3_limit(db.get(), SQLITE_LIMIT_VDBE_OP, 25000);
-    sqlite3_busy_timeout(db.get(), 150);
-    auto deadline = Clock::now() + std::chrono::seconds(3);
-    sqlite3_progress_handler(db.get(), 1000, [](void* data) -> int {
-        return Clock::now() >= *static_cast<Clock::time_point*>(data);
+    if (stop.stop_requested()) return Usage{Status::inaccessible};
+    // Declared before the connection, which can call back until it is closed.
+    Deadline deadline{Clock::now() + std::chrono::seconds(3), stop};
+    const auto db = sqlite::openForeign(file);
+    if (!db) return Usage{Status::inaccessible};
+    sqlite3_busy_timeout(db->get(), 150);
+    sqlite3_progress_handler(db->get(), 1000, [](void* data) -> int {
+        const auto& limit = *static_cast<const Deadline*>(data);
+        return limit.stop.stop_requested() || Clock::now() >= limit.at;
     }, &deadline);
 
     // Keep schema validation and aggregation on a single read snapshot.
     // Closing this read-only connection releases the transaction.
-    const int begin = sqlite3_exec(db.get(), "BEGIN", nullptr, nullptr, nullptr);
-    if (begin != SQLITE_OK) return Usage{failure(begin)};
+    if (const int rc = sqlite3_exec(db->get(), "BEGIN", nullptr, nullptr, nullptr); rc != SQLITE_OK) {
+        return Usage{statusOf(sqlite::error(rc))};
+    }
 
     // A migration can leave both tables populated with the same sessions.
     // Select the newer format when present and never combine the two.
     if (query.table == "session") {
-        auto check = prepare(db.get(), "SELECT 1 FROM main.sqlite_schema WHERE name='session_v2' LIMIT 1");
-        if (!check) {
-            return Usage{failure(sqlite3_errcode(db.get()))};
-        }
-        const int state = sqlite3_step(check.get());
-        if (state == SQLITE_ROW) {
-            query.table = "session_v2";
-        } else if (state != SQLITE_DONE) {
-            return Usage{failure(state)};
-        }
+        const auto check = sqlite::prepare(db->get(), "SELECT 1 FROM main.sqlite_schema WHERE name='session_v2' LIMIT 1");
+        if (!check) return Usage{statusOf(check.error())};
+        const auto newer = sqlite::step(*check);
+        if (!newer) return Usage{statusOf(newer.error())};
+        if (*newer) query.table = "session_v2";
     }
-    return sumCounters(db.get(), query);
+    return sumCounters(db->get(), query);
 }
 
 } // namespace
 
-Usage readCodex(const std::filesystem::path& file) {
-    return readDatabase(file, {"threads", codex});
+Usage readCodex(const std::filesystem::path& file, const StopToken& stop) {
+    return readDatabase(file, {"threads", codex}, stop);
 }
 
-Usage readOpenCode(const std::filesystem::path& file) {
-    return readDatabase(file, {"session", openCode});
+Usage readOpenCode(const std::filesystem::path& file, const StopToken& stop) {
+    return readDatabase(file, {"session", openCode}, stop);
 }
 
 } // namespace aum
