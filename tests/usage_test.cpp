@@ -54,12 +54,44 @@ TEST_F(Claude, RejectsMalformedInvalidAndAmbiguousInput) {
                              R"({"modelUsage":{"m":{"inputTokens":"42"}}})",
                              R"({"modelUsage":{"m":{"outputTokens":0.5}}})",
                              R"({"modelUsage":{"m":{"inputTokens":1,"inputTokens":2}}})",
+                             R"({"modelUsage":{"m":{"inputTokens":1},"m":{"inputTokens":2}}})",
+                             R"({"modelUsage":{"m":{"inputTokens":1}},"modelUsage":{}})",
+                             R"({"modelUsage":{"m":{"inputTokens":1}},"x":{"a":1,"a":2}})",
+                             R"({"modelUsage":{"m":[]}})", R"({"modelUsage":{"m":7}})",
+                             R"({"modelUsage":{"m":{"inputTokens":{}}}})", R"({"modelUsage":{"m":{"inputTokens":[1]}}})",
+                             R"({"modelUsage":{},"totalSessions":-1})", R"({"modelUsage":{},"totalMessages":"5"})",
+                             R"([{"modelUsage":{"m":{"inputTokens":1}}}])", R"({"modelUsage":{"m":{"inputTokens":1}}} x)",
+                             R"({"modelUsage":{"m":{"inputTokens":1}})",
                              R"({"modelUsage":{"m":{"inputTokens":18446744073709551616}}})",
                              R"({"modelUsage":{"a":{"inputTokens":18446744073709551615},"b":{"inputTokens":1}}})"}) {
         const auto result = parse(text);
         EXPECT_EQ(result.status, Status::incompatible) << text;
         EXPECT_TRUE(result.metrics.empty());
     }
+}
+
+TEST_F(Claude, CountsOnlyTheDocumentedPlaces) {
+    const auto result = parse(R"({"totalSessions":4, "inputTokens":900,
+        "daily":[{"modelUsage":{"x":{"inputTokens":900}},"totalSessions":900}],
+        "modelUsage":{"m":{"nested":{"inputTokens":900,"totalSessions":900},"totalSessions":900,
+                           "list":[{"inputTokens":900}],"inputTokens":3,"outputTokens":1}},
+        "after":{"m":{"inputTokens":900}}})");
+    EXPECT_EQ(result.status, Status::ready);
+    EXPECT_EQ(result.metrics, (std::vector<Measurement>{
+        {Metric::input, 3}, {Metric::output, 1}, {Metric::sessions, 4}}));
+}
+
+TEST_F(Claude, AcceptsTheDepthLimitButNotMore) {
+    const auto nested = [](int levels, const std::string& innermost = {}) {
+        return R"({"modelUsage":{},"totalSessions":1,"x":)" + std::string(levels, '[') + innermost +
+               std::string(levels, ']') + "}";
+    };
+    EXPECT_EQ(parse(nested(32)).metrics.size(), 1u);
+    EXPECT_EQ(parse(nested(31, "1")).metrics.size(), 1u);
+    for (const auto* value : {"1", "{}", "[]", "null", "\"x\""}) {
+        EXPECT_EQ(parse(nested(32, value)).status, Status::incompatible) << value;
+    }
+    EXPECT_EQ(parse(nested(33)).status, Status::incompatible);
 }
 
 TEST_F(Claude, BoundsInputSizeAndNesting) {
